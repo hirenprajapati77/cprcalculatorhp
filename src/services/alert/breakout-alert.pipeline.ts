@@ -1,7 +1,7 @@
 import { BreakoutWatcherService, type BreakoutScanResult, breakoutAlertClaimKey } from '@/services/alert/breakout-watcher.service';
 import { TelegramService } from '@/services/alert/telegram.service';
 import { MarketSessionResolver } from '@/config/market-profile';
-import { getISTDateString, shouldFreezeBreakouts, getCompletedHistory, type OpeningRange } from '@/lib/market-hours';
+import { getISTDateString, shouldFreezeBreakouts, getCompletedHistory, getISTTime, type OpeningRange } from '@/lib/market-hours';
 import { getAtrPct } from '@/lib/atr';
 import { MarketService } from '@/services/market.service';
 import type { OptionSuggestion } from '@/services/option-suggestion.service';
@@ -190,6 +190,16 @@ export async function enrichBreakoutsWithOptionSuggestions(
 }
 
 /**
+ * Under the current CAS regime (Aug 3 – Dec 4, 2026), continuous trading for F&O stocks ends at 15:15 IST.
+ * Suppress continuous breakout alerts for F&O symbols during and after the 15:15–15:35 closing auction window.
+ */
+export function isFnoContinuousCutoff(date: Date = new Date()): boolean {
+  const { totalMinutes, isTradingDay } = getISTTime(date);
+  if (!isTradingDay) return true;
+  return totalMinutes >= 15 * 60 + 15;
+}
+
+/**
  * Cron-only breakout → Telegram pipeline. Fire-and-forget; never blocks the scan response.
  * Must not be called from UI-triggered `/api/scanner/refresh`.
  *
@@ -198,17 +208,34 @@ export async function enrichBreakoutsWithOptionSuggestions(
  */
 export function notifyBreakoutsFromScan(
   results: ScanResultForBreakoutAlert[],
-  label = 'cron'
+  label = 'cron',
+  evalDate: Date = new Date()
 ): void {
   const fnOBySymbol = buildFnOLookup();
+  const fnoCutoffActive = isFnoContinuousCutoff(evalDate);
+  let fnoCutoffCount = 0;
+
   const eligible = results.filter((r) => {
     if (r.degenerateData) return false;
     if (r.signals?.includes('DEGENERATE_DATA')) return false;
-    const ctx = MarketSessionResolver.resolve(r.symbol, {
-      isFnO: fnOBySymbol.get(r.symbol.trim().toUpperCase()) === true,
-    });
-    return !shouldFreezeBreakouts(new Date(), ctx);
+    const isFnO = fnOBySymbol.get(r.symbol.trim().toUpperCase()) === true;
+
+    // F&O continuous trading stops at 15:15 IST under current CAS regime (Aug 3 – Dec 4, 2026).
+    // Suppress breakout alerts for F&O symbols during the 15:15–15:35 closing auction.
+    if (isFnO && fnoCutoffActive) {
+      fnoCutoffCount++;
+      return false;
+    }
+
+    const ctx = MarketSessionResolver.resolve(r.symbol, { isFnO });
+    return !shouldFreezeBreakouts(evalDate, ctx);
   });
+
+  if (fnoCutoffCount > 0) {
+    console.log(
+      `[BreakoutWatcher] ${label}: skipped ${fnoCutoffCount} F&O row(s) — continuous trading ended at 15:15 IST (CAS window)`
+    );
+  }
 
   if (eligible.length === 0) {
     if (results.length > 0) {
