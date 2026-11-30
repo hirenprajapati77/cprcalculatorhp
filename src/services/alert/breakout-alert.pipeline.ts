@@ -233,7 +233,7 @@ export function notifyBreakoutsFromScan(
       await clearBreakoutAlertSuppressions(newBreakouts.map((b) => b.symbol));
 
       // India VIX regime: pause all alerts when elevated; tighten score/chase in mid band.
-      // Gate BEFORE claiming so a suppressed alert does not start a 4h cooldown.
+      // Pre-claim VIX gate: suppressed alerts engage suppression cooldown via recordSuppressionCooldown below.
       const vixState = await IndexDiscoverService.getIndiaVixState(new Date());
       const {
         actionable: vixActionable,

@@ -86,6 +86,20 @@ if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
   cp /home/ubuntu/ecosystem.config.cjs "$APP/ops/ecosystem.config.cjs"
 fi
 
+# Telemetry lines ([OrbEvent], [PaceShadow]) live only in the PM2 out log until the 16:00/16:05 IST archive crons run.
+# Flushing first destroys them (a post-close deploy on 2026-11-27 emptied that day's ORB archive), so archive first.
+# Same idempotent merge as ops/crontab.example.txt; never fails the deploy.
+echo "=== Archiving telemetry lines before flushing PM2 logs ==="
+ARCH_HOME="${ARCH_HOME:-/home/ubuntu}"
+for spec in "OrbEvent:orb-events" "PaceShadow:pace-shadow"; do
+  tag="${spec%%:*}"
+  name="${spec#*:}"
+  ( { cat "$ARCH_HOME/$name.log" 2>/dev/null; zgrep -h "\[$tag\]" "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null; } \
+      | sort -u > "$ARCH_HOME/$name.tmp" && mv "$ARCH_HOME/$name.tmp" "$ARCH_HOME/$name.log" ) \
+    && echo "  archived [$tag] -> $ARCH_HOME/$name.log ($(wc -l < "$ARCH_HOME/$name.log") lines)" \
+    || echo "  [WARN] archive of [$tag] failed; continuing"
+done
+
 echo "=== Flushing PM2 logs to clear historical spam ==="
 pm2 flush cpr-platform
 
