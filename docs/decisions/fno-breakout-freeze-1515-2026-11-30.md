@@ -43,3 +43,15 @@ Rather than abruptly switching the entire production profile to `CLOSING_AUCTION
 
 ## 5. Next Step: Dec 7 Market Profile
 During this week, we will draft and test the new `DEC_07_CLOSING_AUCTION` profile (continuous to 15:30, auction 15:30–15:40, BTST confirm/journal windows aligned) so it is ready for deployment prior to Monday, Dec 7.
+
+## Addendum (2026-11-30): regime-aware end minute, deploy precondition
+- The first version hard-coded 15:15 with the regime dates only in comments, so from 2026-12-07, when F&O continuous
+  trading returns to 15:30, it would have suppressed valid 15:15-15:30 alerts. `fnoContinuousEndMinute(dateString)` now
+  returns 15:15 before 2026-12-07 and 15:30 from that date (`CAS_1530_REGIME_START`), so no follow-up change is needed
+  on 12-07 for this filter. The Dec 7 timings come from a Nov 2026 press report of NSE circulars dated 2026-11-06; confirm
+  against the circular before relying on 15:30.
+- Scheduling and profile clocks (BTST windows, journals, cron windows) are NOT changed here; they need their own memo.
+- **Deploy precondition:** `ops/deploy_extract.sh` now exports `MARKET_PROFILE` from the server `.env`. If that file already
+  contains `MARKET_PROFILE=CLOSING_AUCTION`, the first deploy will activate the whole CLOSING_AUCTION profile (BTST
+  windows, journals and breakout freeze move), which was previously ignored because the variable never reached PM2.
+  Check the server `.env` for this variable before deploying and decide deliberately.

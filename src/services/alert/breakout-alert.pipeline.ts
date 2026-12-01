@@ -190,13 +190,26 @@ export async function enrichBreakoutsWithOptionSuggestions(
 }
 
 /**
- * Under the current CAS regime (Aug 3 – Dec 4, 2026), continuous trading for F&O stocks ends at 15:15 IST.
- * Suppress continuous breakout alerts for F&O symbols during and after the 15:15–15:35 closing auction window.
+ * First IST date (inclusive) of NSE's revised closing framework: continuous trading in F&O stocks runs to 15:30 and the
+ * 10-minute closing auction session is 15:30–15:40 (announced Nov 2026; sources in docs/decisions/fno-breakout-freeze-1515-2026-11-30.md).
+ */
+export const CAS_1530_REGIME_START = '2026-12-07';
+
+/** Minute-of-day (IST) at which continuous trading ends for F&O stocks on `dateString` (YYYY-MM-DD). */
+export function fnoContinuousEndMinute(dateString: string): number {
+  // Aug 3 – Dec 4, 2026: continuous trading ends 15:15, closing auction 15:15–15:35.
+  // From Dec 7, 2026: continuous trading ends 15:30, closing auction 15:30–15:40.
+  return dateString >= CAS_1530_REGIME_START ? 15 * 60 + 30 : 15 * 60 + 15;
+}
+
+/**
+ * True when F&O continuous trading has ended (or the day is not a trading day), so a continuous-trading breakout
+ * alert would be unexecutable. The end minute follows the NSE regime in force on that date.
  */
 export function isFnoContinuousCutoff(date: Date = new Date()): boolean {
-  const { totalMinutes, isTradingDay } = getISTTime(date);
+  const { totalMinutes, isTradingDay, dateString } = getISTTime(date);
   if (!isTradingDay) return true;
-  return totalMinutes >= 15 * 60 + 15;
+  return totalMinutes >= fnoContinuousEndMinute(dateString);
 }
 
 /**
@@ -213,6 +226,8 @@ export function notifyBreakoutsFromScan(
 ): void {
   const fnOBySymbol = buildFnOLookup();
   const fnoCutoffActive = isFnoContinuousCutoff(evalDate);
+  const fnoEndMin = fnoContinuousEndMinute(getISTTime(evalDate).dateString);
+  const fnoEndLabel = `${String(Math.floor(fnoEndMin / 60)).padStart(2, '0')}:${String(fnoEndMin % 60).padStart(2, '0')}`;
   let fnoCutoffCount = 0;
 
   const eligible = results.filter((r) => {
@@ -220,8 +235,8 @@ export function notifyBreakoutsFromScan(
     if (r.signals?.includes('DEGENERATE_DATA')) return false;
     const isFnO = fnOBySymbol.get(r.symbol.trim().toUpperCase()) === true;
 
-    // F&O continuous trading stops at 15:15 IST under current CAS regime (Aug 3 – Dec 4, 2026).
-    // Suppress breakout alerts for F&O symbols during the 15:15–15:35 closing auction.
+    // F&O continuous trading ends at 15:15 IST (to Dec 4, 2026) or 15:30 IST (from Dec 7, 2026): suppress breakout
+    // alerts for F&O symbols once it has ended (closing auction window).
     if (isFnO && fnoCutoffActive) {
       fnoCutoffCount++;
       return false;
@@ -233,7 +248,7 @@ export function notifyBreakoutsFromScan(
 
   if (fnoCutoffCount > 0) {
     console.log(
-      `[BreakoutWatcher] ${label}: skipped ${fnoCutoffCount} F&O row(s) — continuous trading ended at 15:15 IST (CAS window)`
+      `[BreakoutWatcher] ${label}: skipped ${fnoCutoffCount} F&O row(s) — continuous trading ended at ${fnoEndLabel} IST (closing auction window)`
     );
   }
 
