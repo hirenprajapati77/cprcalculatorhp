@@ -76,7 +76,14 @@ const CONTINUOUS_PROFILE: MarketProfile = {
   freezeBreakoutsAfterContinuousEnd: false,
 };
 
-/** SEBI-locked CAS clocks — only active when MARKET_PROFILE=CLOSING_AUCTION. */
+/**
+ * SEBI-locked CAS clocks — only active when MARKET_PROFILE=CLOSING_AUCTION.
+ *
+ * WARNING: these clocks encode the 2026-08-03 .. 2026-12-04 regime (F&O continuous trading ends 15:15, CAS to 15:35).
+ * NSE's framework from 2026-12-07 differs (continuous trading to 15:30, 10-minute CAS 15:30-15:40, matching to 15:45).
+ * Do NOT enable this profile after 2026-12-04 without updating the clocks.
+ * See docs/decisions/nse-dec7-closing-framework-2026-12-01.md.
+ */
 const CLOSING_AUCTION_PROFILE: MarketProfile = {
   id: 'CLOSING_AUCTION',
   preOpen: { hour: 9, minute: 0 },
