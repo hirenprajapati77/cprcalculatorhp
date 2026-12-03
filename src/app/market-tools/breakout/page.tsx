@@ -11,6 +11,7 @@ import {
   BreakoutStock,
   BreakoutWindow,
 } from '@/services/market-tools/multi-year-breakout.service';
+import { breakoutWindowLabel, DATA_HIGH_DESCRIPTION } from '@/lib/breakout-labels';
 import { StockDetailDrawer, type DrawerStockData } from '@/components/enterprise/StockDetailDrawer';
 import {
   Zap,
@@ -141,7 +142,7 @@ export default function MultiYearBreakoutPage() {
       '3Y',
       '5Y',
       '10Y',
-      'ATH',
+      'Data High (since data start)',
       'Volume',
     ];
     const rows = filteredStocks.map((s, idx) => [
@@ -237,7 +238,7 @@ export default function MultiYearBreakoutPage() {
               {report.date}
             </span>
             <span className="text-[10px] bg-bg-tertiary text-text-secondary border border-border-primary px-2 py-0.5 rounded font-medium shrink-0">
-              Depth: {report.tradingDaysAvailable} Trading Days (1Y &amp; ATH Active • 2Y–10Y Awaiting Depth)
+              Depth: {report.tradingDaysAvailable} Trading Days (1Y &amp; Data High Active • 2Y–10Y Awaiting Depth)
             </span>
           </div>
           <p className="text-xs text-text-tertiary mt-1">
@@ -281,9 +282,9 @@ export default function MultiYearBreakoutPage() {
           <div className="flex items-center justify-between text-[10px] text-text-tertiary uppercase">
             <span className="font-semibold flex items-center gap-1">
               <Award size={11} className="text-accent-purple" />
-              All-Time Highs
+              Highest Since Data Start
             </span>
-            <span className="text-[8px] bg-accent-purple/10 text-accent-purple font-bold px-1 rounded">ATH</span>
+            <span className="text-[8px] bg-accent-purple/10 text-accent-purple font-bold px-1 rounded" title={DATA_HIGH_DESCRIPTION}>DATA HIGH</span>
           </div>
           <div className="text-2xl font-bold text-accent-purple mt-1">
             {athCount}
@@ -359,7 +360,7 @@ export default function MultiYearBreakoutPage() {
                       : 'bg-bg-tertiary text-text-secondary border border-border-primary hover:text-text-primary'
                   } ${!isAvail ? 'opacity-70' : ''}`}
                 >
-                  <span>{win}</span>
+                  <span>{breakoutWindowLabel(win)}</span>
                   {!isAvail && (
                     <span className="text-[9px] bg-accent-amber/15 text-accent-amber border border-accent-amber/30 px-1 py-0.2 rounded font-medium">
                       Offline
@@ -453,7 +454,7 @@ export default function MultiYearBreakoutPage() {
                 <th className="py-2 px-3 font-semibold text-center">3Y</th>
                 <th className="py-2 px-3 font-semibold text-center">5Y</th>
                 <th className="py-2 px-3 font-semibold text-center">10Y</th>
-                <th className="py-2 px-3 font-semibold text-center">ATH</th>
+                <th className="py-2 px-3 font-semibold text-center" title={DATA_HIGH_DESCRIPTION}>Data High</th>
                 <th className="py-2 px-3 font-semibold text-right">Volume</th>
               </tr>
             </thead>
@@ -471,7 +472,7 @@ export default function MultiYearBreakoutPage() {
                           This window requires {report.windowAvailability[selectedWindow as BreakoutWindow]?.requiredDays} trading days of history. The platform currently has {report.tradingDaysAvailable} days available.
                         </p>
                         <p className="text-[11px] text-text-muted">
-                          Historical Bhavcopy records continue accumulating daily. Switch to the <strong>1Y</strong> or <strong>ATH</strong> window to view active breakouts.
+                          Historical Bhavcopy records continue accumulating daily. Switch to the <strong>1Y</strong> or <strong>Data High</strong> window to view active breakouts.
                         </p>
                       </div>
                     ) : searchQuery || selectedSector !== 'ALL' ? (
@@ -487,7 +488,7 @@ export default function MultiYearBreakoutPage() {
                           No Structural Closing Breakouts on {report.date}
                         </div>
                         <p className="text-xs text-text-tertiary">
-                          Scanned {report.totalScanned ? report.totalScanned.toLocaleString('en-IN') : '2,400+'} operating NSE equities across active series. 0 stocks closed at or above their prior 1-Year (250-day) or All-Time High pivots during this session.
+                          Scanned {report.totalScanned ? report.totalScanned.toLocaleString('en-IN') : '2,400+'} operating NSE equities across active series. 0 stocks closed at or above their prior 1-Year (250-day) or highest-since-data-start pivots during this session.
                         </p>
                         <p className="text-[11px] text-text-muted">
                           Intraday high tests that failed to close above resistance are excluded by design to prevent false breakout / wick-trap entries.
@@ -523,7 +524,7 @@ export default function MultiYearBreakoutPage() {
                       </td>
                       <td className={`${rowPad} text-center`}>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getStrongestBadgeStyle(stock.strongestBreakout)}`}>
-                          {stock.strongestBreakout || '—'}
+                          {breakoutWindowLabel(stock.strongestBreakout)}
                         </span>
                       </td>
                       <td className={`${rowPad} text-center`}>
@@ -594,7 +595,7 @@ function WindowBadge({
             ? 'bg-accent-purple/10 text-accent-purple border-accent-purple/20'
             : 'bg-accent-green/10 text-accent-green border-accent-green/20'
         }`}
-        title={isAth && isDatasetLimited ? 'Dataset-limited ATH (available history)' : undefined}
+        title={isAth ? DATA_HIGH_DESCRIPTION : undefined}
       >
         {isAth && isDatasetLimited ? 'YES*' : 'YES'}
       </span>

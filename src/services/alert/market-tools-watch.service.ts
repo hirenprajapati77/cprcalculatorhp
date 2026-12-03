@@ -1,3 +1,4 @@
+import { breakoutWindowLabel } from '@/lib/breakout-labels';
 import { MultiYearBreakoutService, type BreakoutStock, type MultiYearBreakoutReport } from '@/services/market-tools/multi-year-breakout.service';
 import { PatternBreakoutService, type PatternBreakoutStock, type PatternBreakoutReport } from '@/services/market-tools/pattern-breakout.service';
 import { MomentumLeadersService, type MomentumStock, type MomentumLeadersReport } from '@/services/market-tools/momentum-leaders.service';
@@ -141,8 +142,14 @@ export class MarketToolsWatchService {
     // B. 52W Pattern Breakouts
     // Filter to Tier A+ / A (Score >= 65), sorted by Total Score descending
     const qualifyingPatterns = (pattern.stocks || [])
-      .filter((s: PatternBreakoutStock) => s.scoreBreakdown && s.scoreBreakdown.totalScore >= 65 && s.high52w > 0)
-      .sort((a: PatternBreakoutStock, b: PatternBreakoutStock) => b.scoreBreakdown.totalScore - a.scoreBreakdown.totalScore);
+      // Evidence tier A/A+ (≥ 2 validated signals). The previous totalScore ≥ 65 cut was not
+      // predictive of forward returns (docs/PATTERN_TIER_VALIDATION.md).
+      .filter((s: PatternBreakoutStock) => s.scoreBreakdown && (s.scoreBreakdown.evidenceCount ?? 0) >= 2 && s.high52w > 0)
+      .sort(
+        (a: PatternBreakoutStock, b: PatternBreakoutStock) =>
+          (b.scoreBreakdown.evidenceCount ?? 0) - (a.scoreBreakdown.evidenceCount ?? 0) ||
+          b.scoreBreakdown.totalScore - a.scoreBreakdown.totalScore
+      );
 
     // C. Momentum Leaders
     // Filter out circuit-locked stocks, require leader in >= 3 windows, sorted by Composite Score
@@ -174,9 +181,9 @@ export class MarketToolsWatchService {
       sector: s.sector,
       module: 'MULTI_YEAR',
       structuralPivot: s.breakoutPrice!,
-      structuralPivotLabel: `${s.strongestBreakout} High`,
+      structuralPivotLabel: s.strongestBreakout === 'ATH' ? 'Highest Since Data Start' : `${s.strongestBreakout} High`,
       previousClose: s.close,
-      setupDetail: `Breakout Window: ${s.strongestBreakout} (${s.breakoutGainPct !== null && s.breakoutGainPct > 0 ? `+${s.breakoutGainPct.toFixed(1)}%` : 'At Pivot'})`,
+      setupDetail: `Breakout Window: ${breakoutWindowLabel(s.strongestBreakout)} (${s.breakoutGainPct !== null && s.breakoutGainPct > 0 ? `+${s.breakoutGainPct.toFixed(1)}%` : 'At Pivot'})`,
       context: `VPA: ${s.vpaFootprint?.label ?? 'Neutral'}${s.rvol20d !== null ? ` | RVOL: ${s.rvol20d.toFixed(1)}x` : ''}`,
       crossModuleTags: findCrossTags(s.symbol, 'MULTI_YEAR'),
     });
@@ -191,7 +198,7 @@ export class MarketToolsWatchService {
         structuralPivot: s.high52w,
         structuralPivotLabel: 'Reference: 52W High',
         previousClose: s.close,
-        setupDetail: `${s.primaryPatternLabel} (Tier ${s.scoreBreakdown.qualityTier}, Score: ${s.scoreBreakdown.totalScore})${baseInfo}`,
+        setupDetail: `${s.primaryPatternLabel} (Tier ${s.scoreBreakdown.qualityTier}: ${(s.scoreBreakdown.evidenceSignals ?? []).join(' + ') || 'no validated signals'}, Score: ${s.scoreBreakdown.totalScore})${baseInfo}`,
         context: `Distance to High: ${s.distanceToHighPct > 0 ? `+${s.distanceToHighPct.toFixed(1)}%` : `${s.distanceToHighPct.toFixed(1)}%`} | VPA: ${s.vpaFootprint?.label ?? 'Neutral'}`,
         crossModuleTags: findCrossTags(s.symbol, 'PATTERN'),
       };

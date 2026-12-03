@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PatternBreakoutService,
+  evidenceTier,
   OhlcvCandle,
 } from '@/services/market-tools/pattern-breakout.service';
 
@@ -224,7 +225,12 @@ describe('PatternBreakoutService - Pattern Detection & Scoring Unit Tests', () =
       });
 
       assert.ok(score.totalScore >= 85, `Total score ${score.totalScore} should be >= 85`);
-      assert.equal(score.qualityTier, 'A+');
+      // Tier is evidence-based (EVIDENCE_V1), not score-based: VCP is not a validated signal,
+      // heavy RVOL is. A high totalScore alone no longer implies A+.
+      assert.ok(score.evidenceSignals.includes('RVOL_2_5X'));
+      assert.ok(!score.evidenceSignals.includes('FLAG_POLE'));
+      assert.equal(score.qualityTier, evidenceTier(score.evidenceCount));
+      assert.equal(score.tierModel, 'EVIDENCE_V1');
       assert.equal(score.proximityScore, 30);
       assert.equal(score.volumeScore, 25);
       assert.equal(score.patternScore, 25);

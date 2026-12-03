@@ -50,8 +50,24 @@ export interface ScoreBreakdown {
   patternScore: number;    // 0 - 25
   momentumScore: number;   // 0 - 20
   vpaModifier: number;     // -10 to +5
-  totalScore: number;      // 0 - 100
+  totalScore: number;      // 0 - 100 (descriptive; NOT used for the tier — see qualityTier)
+  /**
+   * Evidence tier (EVIDENCE_V1): A+ = all 3 validated signals, A = 2, B = 1, C = 0.
+   * Signals were selected on 2016–2022 NSE F&O history and confirmed out of sample on
+   * 2023–2026 (docs/PATTERN_TIER_VALIDATION.md). totalScore tiers were not predictive
+   * (inverted in 2016–2020).
+   */
   qualityTier: 'A+' | 'A' | 'B' | 'C';
+  evidenceSignals: PatternEvidenceSignal[];
+  evidenceCount: number;
+  tierModel: 'EVIDENCE_V1';
+}
+
+/** Validated forward-return signals (see qualityTier). */
+export type PatternEvidenceSignal = 'FLAG_POLE' | 'RVOL_2_5X' | 'TREND_ALIGNED';
+
+export function evidenceTier(count: number): 'A+' | 'A' | 'B' | 'C' {
+  return count >= 3 ? 'A+' : count === 2 ? 'A' : count === 1 ? 'B' : 'C';
 }
 
 export interface PatternBreakoutStock {
@@ -499,8 +515,13 @@ export class PatternBreakoutService {
       });
     }
 
-    // Sort stocks descending by Total Score, then by distance to 52W high
-    stocks.sort((a, b) => b.scoreBreakdown.totalScore - a.scoreBreakdown.totalScore || b.distanceToHighPct - a.distanceToHighPct);
+    // Sort by validated evidence first, then descriptive score, then distance to 52W high
+    stocks.sort(
+      (a, b) =>
+        b.scoreBreakdown.evidenceCount - a.scoreBreakdown.evidenceCount ||
+        b.scoreBreakdown.totalScore - a.scoreBreakdown.totalScore ||
+        b.distanceToHighPct - a.distanceToHighPct
+    );
 
     const report: PatternBreakoutReport = {
       date: latestDate,
@@ -986,10 +1007,14 @@ export class PatternBreakoutService {
 
     const totalScore = Math.min(100, Math.max(0, proximityScore + volumeScore + patternScore + momentumScore + vpaModifier));
 
-    let qualityTier: 'A+' | 'A' | 'B' | 'C' = 'C';
-    if (totalScore >= 85) qualityTier = 'A+';
-    else if (totalScore >= 70) qualityTier = 'A';
-    else if (totalScore >= 50) qualityTier = 'B';
+    // Evidence tier: count of validated signals (momentumScore === 20 ⇔ 20-day return ≥ 10% AND
+    // close > SMA20 > SMA50 — full trend alignment).
+    const evidenceSignals: PatternEvidenceSignal[] = [];
+    if (params.primaryPattern === 'FLAG_POLE') evidenceSignals.push('FLAG_POLE');
+    if (params.rvol20d !== null && params.rvol20d >= 2.5) evidenceSignals.push('RVOL_2_5X');
+    if (momentumScore === 20) evidenceSignals.push('TREND_ALIGNED');
+    const evidenceCount = evidenceSignals.length;
+    const qualityTier = evidenceTier(evidenceCount);
 
     return {
       proximityScore,
@@ -999,6 +1024,9 @@ export class PatternBreakoutService {
       vpaModifier,
       totalScore,
       qualityTier,
+      evidenceSignals,
+      evidenceCount,
+      tierModel: 'EVIDENCE_V1',
     };
   }
 }

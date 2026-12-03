@@ -9,7 +9,7 @@ import {
   buildMarketBreadthQuery,
 } from '@/services/market-tools/adjusted-ohlcv.sql';
 import { computeUniverseBreadth } from '@/services/market-tools/market-breadth.service';
-import { PatternBreakoutService, shiftIsoDate } from '@/services/market-tools/pattern-breakout.service';
+import { PatternBreakoutService, shiftIsoDate, evidenceTier } from '@/services/market-tools/pattern-breakout.service';
 
 /**
  * Structural guards for the corporate-action adjustment SQL. Numerical correctness against a
@@ -88,5 +88,48 @@ describe('pattern breakout volume score (deep audit fix)', () => {
       status: 'BREAKOUT', distanceToHighPct: 1, rvol20d: 1.0, primaryPattern: 'NONE', patternDetails: null, candles: [],
     });
     assert.equal(known.volumeScore, 8);
+  });
+});
+
+describe('pattern evidence tiers (EVIDENCE_V1)', () => {
+  // 60 rising candles: 20-day return > 10% and close > SMA20 > SMA50 → full trend alignment.
+  const rising = Array.from({ length: 60 }, (_, i) => {
+    const c = 100 * Math.pow(1.006, i);
+    return { date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, open: c, high: c * 1.01, low: c * 0.99, close: c, volume: 1000 };
+  });
+  const flat = Array.from({ length: 60 }, () => ({ date: '2026-01-01', open: 100, high: 101, low: 99, close: 100, volume: 1000 }));
+
+  it('A+ requires all three validated signals: flag & pole, RVOL ≥ 2.5×, full trend alignment', () => {
+    const s = PatternBreakoutService.computeScore({
+      status: 'BREAKOUT', distanceToHighPct: 1, rvol20d: 3, primaryPattern: 'FLAG_POLE',
+      patternDetails: { type: 'FLAG_POLE', label: 'f', baseDepthPct: 6, baseDays: 20, confidence: 90, description: '' },
+      candles: rising,
+    });
+    assert.deepEqual(s.evidenceSignals, ['FLAG_POLE', 'RVOL_2_5X', 'TREND_ALIGNED']);
+    assert.equal(s.qualityTier, 'A+');
+  });
+
+  it('REGRESSION: a high descriptive score with no validated signal is tier C (was A+ by score)', () => {
+    const s = PatternBreakoutService.computeScore({
+      status: 'BREAKOUT', distanceToHighPct: 1, rvol20d: 2.0, primaryPattern: 'CUP_AND_HANDLE',
+      patternDetails: { type: 'CUP_AND_HANDLE', label: 'c', baseDepthPct: 10, baseDays: 40, confidence: 90, description: '' },
+      candles: flat,
+    });
+    assert.equal(s.evidenceCount, 0);
+    assert.equal(s.qualityTier, 'C');
+  });
+
+  it('tier mapping', () => {
+    assert.deepEqual([0, 1, 2, 3].map(evidenceTier), ['C', 'B', 'A', 'A+']);
+  });
+});
+
+describe('Data High label (ATH relabel)', () => {
+  it('shows ATH as "Data High" while keeping the API value', async () => {
+    const { breakoutWindowLabel, DATA_HIGH_DESCRIPTION } = await import('@/lib/breakout-labels');
+    assert.equal(breakoutWindowLabel('ATH'), 'Data High');
+    assert.equal(breakoutWindowLabel('5Y'), '5Y');
+    assert.equal(breakoutWindowLabel(null), '—');
+    assert.match(DATA_HIGH_DESCRIPTION, /not a true all-time high/);
   });
 });

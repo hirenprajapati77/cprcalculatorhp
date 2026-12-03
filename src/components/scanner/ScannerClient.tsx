@@ -794,6 +794,8 @@ const StockRow = React.memo(({
                          row.optionSuggestion.error === 'LOT_SIZE_UNAVAILABLE' ? 'No Lot Size' :
                          row.optionSuggestion.error === 'EVENT_RISK_GATE' ? 'Event Risk Gate' :
                          row.optionSuggestion.error === 'ILLIQUID_STRIKE' ? 'Spread Too Wide' :
+                         row.optionSuggestion.error === 'THETA_EXCEEDS_TARGET' ? 'Decay > Target' :
+                         row.optionSuggestion.error === 'NO_EXPIRY_WITH_MIN_DTE' ? 'Expiry Too Near' :
                          `Err: ${row.optionSuggestion.error}`}
                       </span>
                     </div>

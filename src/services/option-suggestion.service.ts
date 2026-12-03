@@ -6,6 +6,7 @@ import { EventCalendarService } from './overnight/event.service';
 import { OPTION_PCR } from '@/config/trading-constants';
 import { toFyersUnderlyingSymbol } from './fyers-quotes-batch';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
+import { bsPrice, bsDelta, impliedVol, yearFraction, RISK_FREE_RATE } from '@/lib/black-scholes';
 
 export interface OptionSuggestion {
   symbol?: string;
@@ -34,9 +35,32 @@ export interface OptionSuggestion {
   spreadPct?: number | null;
   /** Set when the contract has no two-sided quote (bid or ask missing) — spread cost unknown. */
   liquidityWarning?: 'NO_TWO_SIDED_QUOTE';
+  /** Implied volatility (annualised) solved from the contract LTP; null when unsolvable. */
+  iv?: number | null;
+  /** Option delta used for SL/target (Black-Scholes at iv, or the depth table fallback). */
+  delta?: number;
+  /** BS = Black-Scholes repricing at next-session time to expiry; DEPTH_TABLE = legacy fallback. */
+  pricingModel?: 'BS' | 'DEPTH_TABLE';
+  /** Model time decay (₹ per unit) from now to the next session at an unchanged spot (BS only). */
+  overnightDecay?: number;
+  /** Trading days to expiry (inclusive) of the suggested contract. */
+  dte?: number | null;
   /** Where lotSize came from: exact contract row in the Fyers symbol master, underlying-level, or fallback table. */
   lotSizeSource?: 'CONTRACT' | 'UNDERLYING';
   error?: string;
+}
+
+/**
+ * Minimum NSE trading days to expiry (today and expiry both counted) for a contract suggested for
+ * an overnight hold. 3 means a BTST taken on T is never in a contract expiring on T+1: that hold
+ * carries the steepest time decay and gamma of the contract's life and exits on expiry morning.
+ * Override: OPTION_MIN_DTE_OVERNIGHT.
+ */
+export const DEFAULT_OPTION_MIN_DTE_OVERNIGHT = 3;
+
+export function resolveMinDteOvernight(raw: string | undefined = process.env.OPTION_MIN_DTE_OVERNIGHT): number {
+  const n = raw !== undefined && raw.trim() !== '' ? Number(raw) : NaN;
+  return Number.isInteger(n) && n >= 1 ? n : DEFAULT_OPTION_MIN_DTE_OVERNIGHT;
 }
 
 /** Default hard cap on bid-ask spread (% of ask) for a suggested contract. Override: OPTION_MAX_SPREAD_PCT. */
@@ -266,6 +290,16 @@ export class OptionSuggestionService {
     todayStr: string
   ): number | null {
     try {
+      const expiryDate = OptionSuggestionService.parseOptionExpiryDate(optionSymbol, underlying);
+      if (!expiryDate) return null;
+      return OptionSuggestionService.countTradingDaysInclusive(todayStr, expiryDate);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Expiry date (UTC midnight) encoded in a Fyers option symbol, or null if unparseable. */
+  static parseOptionExpiryDate(optionSymbol: string, underlying: string): Date | null {
       const cleanUnderlying = underlying.toUpperCase().trim().replace('-EQ', '');
       const fyersUnderlying = toFyersUnderlyingSymbol(cleanUnderlying);
       const candidateUnderlyings = cleanUnderlying === fyersUnderlying
@@ -325,21 +359,30 @@ export class OptionSuggestionService {
         if (expiryDate) break;
       }
 
-      if (!expiryDate) return null;
+      return expiryDate;
+  }
 
-      // Count genuine NSE trading days from today to expiry (inclusive of expiry day).
-      const [y, m, d] = todayStr.split('-').map(Number);
-      const todayUTC = new Date(Date.UTC(y, m - 1, d));
-      let dte = 0;
-      const cursor = new Date(todayUTC);
-      while (cursor <= expiryDate) {
-        if (isNseTradingDay(cursor)) dte++;
-        cursor.setUTCDate(cursor.getUTCDate() + 1);
-      }
-      return dte;
-    } catch {
-      return null;
+  /** NSE trading days from todayStr (YYYY-MM-DD) to expiry, both inclusive. */
+  static countTradingDaysInclusive(todayStr: string, expiryDate: Date): number {
+    const [y, m, d] = todayStr.split('-').map(Number);
+    const cursor = new Date(Date.UTC(y, m - 1, d));
+    let dte = 0;
+    while (cursor <= expiryDate) {
+      if (isNseTradingDay(cursor)) dte++;
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
+    return dte;
+  }
+
+  /** Calendar days from todayStr to the next NSE trading session (Fri → Mon = 3). */
+  static calendarDaysToNextSession(todayStr: string): number {
+    const [y, m, d] = todayStr.split('-').map(Number);
+    const cursor = new Date(Date.UTC(y, m - 1, d));
+    for (let i = 1; i <= 10; i++) {
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      if (isNseTradingDay(cursor)) return i;
+    }
+    return 1;
   }
 
   private static async loadLotSizes(): Promise<Map<string, number>> {
@@ -572,7 +615,7 @@ export class OptionSuggestionService {
     }
 
     // 1. Fetch Option Chain
-    const chainRes = await OptionChainService.getOptionChain(cleanSym);
+    let chainRes = await OptionChainService.getOptionChain(cleanSym);
     if ('error' in chainRes) {
       return { error: chainRes.error };
     }
@@ -601,7 +644,10 @@ export class OptionSuggestionService {
       // Fix: construct from numeric parts so the Date is in local (server) time.
       const [todayY, todayM, todayD] = todayIst.split('-').map(Number);
       const today = new Date(todayY, todayM - 1, todayD); // local midnight
-      let nearestExpiry: Date | null = null;
+      // Collect every future expiry, then take the nearest one with enough trading days left for
+      // an overnight hold (resolveMinDteOvernight). Previously the nearest expiry was always used,
+      // including contracts expiring the next session.
+      const futureExpiries: Date[] = [];
       for (const exObj of chainRes.expiryData) {
         const exStr = typeof exObj === 'string' ? exObj : ((exObj as {date?: string, expiryDate?: string, expiry?: string}).date || (exObj as {date?: string, expiryDate?: string, expiry?: string}).expiryDate || (exObj as {date?: string, expiryDate?: string, expiry?: string}).expiry);
         if (!exStr) continue;
@@ -620,12 +666,26 @@ export class OptionSuggestionService {
         }
         if (parsedDate && !isNaN(parsedDate.getTime())) {
           parsedDate.setHours(0, 0, 0, 0);
-          if (parsedDate.getTime() > today.getTime()) {
-            if (!nearestExpiry || parsedDate.getTime() < nearestExpiry.getTime()) {
-              nearestExpiry = parsedDate;
-            }
-          }
+          if (parsedDate.getTime() > today.getTime()) futureExpiries.push(parsedDate);
         }
+      }
+      futureExpiries.sort((x, y) => x.getTime() - y.getTime());
+      const minDte = resolveMinDteOvernight();
+      const signalDay = signalDate || todayIst;
+      let nearestExpiry: Date | null = null;
+      for (const ex of futureExpiries) {
+        const exUtc = new Date(Date.UTC(ex.getFullYear(), ex.getMonth(), ex.getDate()));
+        if (OptionSuggestionService.countTradingDaysInclusive(signalDay, exUtc) >= minDte) {
+          nearestExpiry = ex;
+          break;
+        }
+      }
+      if (futureExpiries.length > 0 && !nearestExpiry) {
+        console.warn(`[OptionSuggestion] ${cleanSym}: no listed expiry has >= ${minDte} trading days left.`);
+        return { error: 'NO_EXPIRY_WITH_MIN_DTE' };
+      }
+      if (nearestExpiry && nearestExpiry.getTime() !== futureExpiries[0]!.getTime()) {
+        console.log(`[OptionSuggestion] ${cleanSym}: skipping expiry ${futureExpiries[0]!.toDateString()} (< ${minDte} trading days) → ${nearestExpiry.toDateString()}`);
       }
       if (nearestExpiry) {
         // Derive isMonthly: nearestExpiry is monthly if it equals the max expiry date in its (year, month) group
@@ -657,6 +717,19 @@ export class OptionSuggestionService {
 
         const isMonthly = maxTimeInMonth > 0 && nearestExpiry.getTime() === maxTimeInMonth;
         targetExpiryStr = this.getFyersSymbolExpiryToken(nearestExpiry, isMonthly);
+
+        // The default chain holds the nearest expiry only. When a later expiry was chosen, fetch
+        // that expiry explicitly (same label format the journal uses: "DEC 2026" / "08 DEC 2026").
+        if (targetExpiryStr && !chainRes.optionsChain.some(o => o.symbol.includes(targetExpiryStr))) {
+          const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+          const label = isMonthly
+            ? `${MONTHS[nearestExpiry.getMonth()]} ${nearestExpiry.getFullYear()}`
+            : `${String(nearestExpiry.getDate()).padStart(2, '0')} ${MONTHS[nearestExpiry.getMonth()]} ${nearestExpiry.getFullYear()}`;
+          const targetChain = await OptionChainService.getOptionChain(cleanSym, false, label);
+          if (!('error' in targetChain) && targetChain.optionsChain && targetChain.optionsChain.length > 0) {
+            chainRes = targetChain;
+          }
+        }
       }
     }
 
@@ -787,15 +860,53 @@ export class OptionSuggestionService {
     const stockMoveTarget = Math.max(0, type === 'CE' ? stockTarget - refSpot : refSpot - stockTarget);
     const stockMoveSl = Math.max(0, type === 'CE' ? refSpot - stockSl : stockSl - refSpot);
 
-    const optionTarget = parseFloat((selected.option.ltp + stockMoveTarget * delta).toFixed(2));
+    let optionTarget = parseFloat((selected.option.ltp + stockMoveTarget * delta).toFixed(2));
     // thetaBuffer shrinks the distance between ltp and SL so we exit earlier in expiry week.
     const rawSlDistance = stockMoveSl * delta;
     const adjustedSlDistance = rawSlDistance * (1 - thetaBuffer);
-    const optionSl = parseFloat(Math.max(0.05, selected.option.ltp - adjustedSlDistance).toFixed(2));
+    let optionSl = parseFloat(Math.max(0.05, selected.option.ltp - adjustedSlDistance).toFixed(2));
+
+    // Preferred model: Black-Scholes at the contract's own implied volatility. SL and target are
+    // the option's model value when the underlying reaches stockSl / stockTarget at the NEXT
+    // session (time to expiry reduced by the overnight gap, Fri → Mon = 3 days), so time decay is
+    // priced in instead of a fixed 10% buffer. Falls back to the depth table if IV is unsolvable.
+    let pricingModel: 'BS' | 'DEPTH_TABLE' = 'DEPTH_TABLE';
+    let iv: number | null = null;
+    let usedDelta = delta;
+    let overnightDecay: number | undefined;
+    const expiryDate = OptionSuggestionService.parseOptionExpiryDate(selected.option.symbol, cleanSym);
+    const [ty, tm, td] = today.split('-').map(Number);
+    // Expired or same-day contracts never go through the model (no meaningful time value).
+    if (expiryDate && expiryDate.getTime() > Date.UTC(ty, tm - 1, td)) {
+      const T0 = yearFraction(today, expiryDate);
+      const dt = OptionSuggestionService.calendarDaysToNextSession(today) / 365;
+      const T1 = Math.max(T0 - dt, 1 / (365 * 24));
+      const K = selected.option.strikePrice;
+      iv = impliedVol(type, selected.option.ltp, refSpot, K, T0, RISK_FREE_RATE);
+      if (iv !== null) {
+        const bsTarget = bsPrice(type, type === 'CE' ? Math.max(stockTarget, 0.01) : stockTarget, K, T1, RISK_FREE_RATE, iv);
+        const bsSl = bsPrice(type, stockSl, K, T1, RISK_FREE_RATE, iv);
+        if (Number.isFinite(bsTarget) && Number.isFinite(bsSl)) {
+          pricingModel = 'BS';
+          usedDelta = Math.abs(bsDelta(type, refSpot, K, T0, RISK_FREE_RATE, iv));
+          overnightDecay = parseFloat((bsPrice(type, refSpot, K, T0, RISK_FREE_RATE, iv) - bsPrice(type, refSpot, K, T1, RISK_FREE_RATE, iv)).toFixed(2));
+          optionTarget = parseFloat(bsTarget.toFixed(2));
+          optionSl = parseFloat(Math.max(0.05, Math.min(bsSl, selected.option.ltp)).toFixed(2));
+          // A target that does not beat overnight decay is not a trade worth suggesting.
+          if (optionTarget <= selected.option.ltp) {
+            console.warn(
+              `[OptionSuggestion] ${cleanSym} ${type}: model target ${optionTarget} <= premium ${selected.option.ltp} after overnight decay — rejected.`
+            );
+            return { error: 'THETA_EXCEEDS_TARGET' };
+          }
+        }
+      }
+    }
 
     console.log(
-      `[OptionSuggestion] ${cleanSym} ${type} depth=${selected.itmDepth} delta=${delta} ` +
-      `dte=${dte ?? 'unknown'} thetaBuffer=${thetaBuffer} → SL=${optionSl} target=${optionTarget}`
+      `[OptionSuggestion] ${cleanSym} ${type} depth=${selected.itmDepth} model=${pricingModel} ` +
+      `iv=${iv !== null ? iv.toFixed(3) : 'n/a'} delta=${usedDelta.toFixed(3)} ` +
+      `dte=${dte ?? 'unknown'} thetaBuffer=${pricingModel === 'BS' ? 'priced' : thetaBuffer} → SL=${optionSl} target=${optionTarget}`
     );
 
     const contractLot = resolveContractLotSize(lotSizes, selected.option.symbol, [cleanSym, lotSizeKey]);
@@ -833,6 +944,11 @@ export class OptionSuggestionService {
       volume: selected.option.volume ?? 0,
       sl: optionSl,
       target: optionTarget,
+      iv: iv !== null ? Number(iv.toFixed(4)) : null,
+      delta: Number(usedDelta.toFixed(3)),
+      pricingModel,
+      ...(overnightDecay !== undefined ? { overnightDecay } : {}),
+      dte,
     };
   }
 
