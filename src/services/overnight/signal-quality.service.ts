@@ -12,6 +12,11 @@ export interface SignalQualityMetrics {
   qualityBucket: 'TRADEABLE' | 'WATCHLIST' | 'LOW_QUALITY';
   eventRiskReason: string | null;
   relativeStrength: number;
+  /**
+   * Explainable classification: every rule that pushed the signal below TRADEABLE, in evaluation
+   * order. Empty for TRADEABLE. Additive — does not change classification.
+   */
+  reasons: string[];
 }
 
 export class SignalQualityService {
@@ -73,16 +78,26 @@ export class SignalQualityService {
     // 6. Quality Bucket Classification
     let qualityBucket: 'TRADEABLE' | 'WATCHLIST' | 'LOW_QUALITY' = 'TRADEABLE';
 
-    if (
-      historyLength < 15 ||
-      liquidityQuality < 50 ||
-      eventRisk >= 80 ||
-      conflictConfidence < 15 // Stricter than the absolute 10-point cutoff
-    ) {
+    const lowQualityReasons: string[] = [];
+    if (historyLength < 15) lowQualityReasons.push(`INSUFFICIENT_HISTORY(${historyLength}<15)`);
+    if (liquidityQuality < 50) lowQualityReasons.push(`ILLIQUID(liquidityQuality=${liquidityQuality})`);
+    if (eventRisk >= 80) lowQualityReasons.push(`EVENT_RISK(${eventRisk}${eventRiskReason ? `:${eventRiskReason}` : ''})`);
+    // Stricter than the absolute 10-point cutoff
+    if (conflictConfidence < 15) lowQualityReasons.push(`DIRECTION_CONFLICT(|long-short|=${conflictConfidence}<15)`);
+
+    const watchlistReasons: string[] = [];
+    if (regimeFit < 50) watchlistReasons.push(`REGIME_MISMATCH(${direction} vs ${regime.trend})`);
+    if (liquidityQuality < 80) watchlistReasons.push(`LIQUIDITY_TIER(liquidityQuality=${liquidityQuality})`);
+    // UNKNOWN is fetch failure only — empty calendar is HIGH/severity 0 (see EventCalendarService).
+    if (maxSeverityEvent.confidence === 'UNKNOWN') watchlistReasons.push('EVENT_CALENDAR_UNAVAILABLE');
+
+    let reasons: string[] = [];
+    if (lowQualityReasons.length > 0) {
       qualityBucket = 'LOW_QUALITY';
-    } else if (regimeFit < 50 || liquidityQuality < 80 || maxSeverityEvent.confidence === 'UNKNOWN') {
-      // UNKNOWN is fetch failure only — empty calendar is HIGH/severity 0 (see EventCalendarService).
+      reasons = lowQualityReasons;
+    } else if (watchlistReasons.length > 0) {
       qualityBucket = 'WATCHLIST';
+      reasons = watchlistReasons;
     }
 
     return {
@@ -95,6 +110,7 @@ export class SignalQualityService {
       qualityBucket,
       eventRiskReason,
       relativeStrength,
+      reasons,
     };
   }
 }

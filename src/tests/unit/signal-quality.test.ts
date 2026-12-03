@@ -254,4 +254,31 @@ describe('SignalQualityService (Tier 2 coverage)', () => {
     assert.equal(res.liquidityQuality, 40);
     assert.equal(res.qualityBucket, 'LOW_QUALITY'); // < 50
   });
+
+  describe('explainable reasons (deep audit)', () => {
+    it('TRADEABLE has no reasons', () => {
+      const res = SignalQualityService.evaluateSignal(baseStock, 'LONG', 85, 40, bullRegime, 200, lowEventRisk, lowEventRisk);
+      assert.equal(res.qualityBucket, 'TRADEABLE');
+      assert.deepEqual(res.reasons, []);
+    });
+
+    it('LOW_QUALITY lists every failing hard rule, in order', () => {
+      const thin = { ...baseStock, avgVolume: 50000 };
+      const res = SignalQualityService.evaluateSignal(thin, 'LONG', 50, 45, bullRegime, 10, highEventRisk, lowEventRisk);
+      assert.equal(res.qualityBucket, 'LOW_QUALITY');
+      assert.deepEqual(res.reasons, [
+        'INSUFFICIENT_HISTORY(10<15)',
+        'ILLIQUID(liquidityQuality=0)',
+        'EVENT_RISK(85:Earnings Announcement)',
+        'DIRECTION_CONFLICT(|long-short|=5<15)',
+      ]);
+    });
+
+    it('WATCHLIST explains regime mismatch and unknown calendar', () => {
+      const unknown: EventRiskResult = { ...lowEventRisk, confidence: 'UNKNOWN' };
+      const res = SignalQualityService.evaluateSignal(baseStock, 'LONG', 85, 40, bearRegime, 200, unknown, lowEventRisk);
+      assert.equal(res.qualityBucket, 'WATCHLIST');
+      assert.deepEqual(res.reasons, ['REGIME_MISMATCH(LONG vs BEAR)', 'EVENT_CALENDAR_UNAVAILABLE']);
+    });
+  });
 });
