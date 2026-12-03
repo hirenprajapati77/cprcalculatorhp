@@ -94,3 +94,19 @@ describe('validation harness: metrics', () => {
     assert.ok(welchT([2, 3, 4], [1, 2, 3]) > 0);
   });
 });
+
+describe('pattern harness: look-ahead protection', () => {
+  it('evaluateStockDay(t) is unchanged when every bar after t is mutated', async () => {
+    const { evaluateStockDay } = await import('../../../scripts/validation/pattern-breakout-forward-returns');
+    // Rising series so day t is near/at its 52W high and gets evaluated.
+    const bars: Bar[] = Array.from({ length: 320 }, (_, i) => {
+      const c = 100 * Math.pow(1.002, i);
+      return { date: `D${String(i).padStart(4, '0')}`, open: c, high: c * 1.01, low: c * 0.99, close: c, volume: 1000 + i };
+    });
+    const t = 300;
+    const before = evaluateStockDay(bars, t);
+    assert.ok(before, 'day t should qualify');
+    const mutated = bars.map((b, i) => (i > t ? { ...b, high: b.high * 5, close: b.close * 3, volume: b.volume * 99 } : b));
+    assert.deepEqual(evaluateStockDay(mutated, t), before);
+  });
+});

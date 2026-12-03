@@ -177,13 +177,13 @@ export default function PatternBreakoutPage() {
         return false;
       }
 
-      // Trade-Ready filter: Tier A/A+, RVOL >= 1.75x, real chart pattern (not
-      // Raw 52W High), and ETF/liquid-fund symbols excluded.
+      // Trade-Ready filter: evidence Tier A/A+ (≥ 2 of the 3 validated signals — flag & pole,
+      // RVOL ≥ 2.5×, full trend alignment; see docs/PATTERN_TIER_VALIDATION.md) and
+      // ETF/liquid-fund symbols excluded. The former extra RVOL ≥ 1.75× / "real pattern" rules
+      // were not supported by forward-return evidence and dropped valid A setups.
       if (tradeReadyOnly) {
         const tier = stock.scoreBreakdown.qualityTier;
         if (tier !== 'A+' && tier !== 'A') return false;
-        if (stock.rvol20d === null || stock.rvol20d < 1.75) return false;
-        if (stock.primaryPattern === 'NONE') return false;
         if (isLikelyEtfOrFund(stock.symbol)) return false;
       }
 
@@ -717,6 +717,7 @@ export default function PatternBreakoutPage() {
                             className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${getTierBadgeStyle(
                               stock.scoreBreakdown.qualityTier
                             )}`}
+                            title={`Evidence tier: ${(stock.scoreBreakdown.evidenceSignals ?? []).join(' + ') || 'no validated signal'} (${stock.scoreBreakdown.evidenceCount ?? 0}/3)`}
                           >
                             {stock.scoreBreakdown.qualityTier}
                           </span>

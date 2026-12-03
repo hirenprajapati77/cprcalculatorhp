@@ -127,6 +127,9 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
           vpaModifier: 4,
           totalScore: 98,
           qualityTier: 'A+',
+          evidenceSignals: ['FLAG_POLE', 'RVOL_2_5X', 'TREND_ALIGNED'],
+          evidenceCount: 3,
+          tierModel: 'EVIDENCE_V1',
         },
         patternDetails: {
           type: 'CUP_AND_HANDLE',
@@ -330,10 +333,11 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
       const trent = res.candidates?.find((c: WatchCandidate) => c.symbol === 'TRENT');
       assert.ok(trent);
       assert.equal(trent.structuralPivot, 7750);
-      assert.equal(trent.structuralPivotLabel, 'ATH High');
+      // 'ATH' means highest since the first stored session, not a true all-time high.
+      assert.equal(trent.structuralPivotLabel, 'Highest Since Data Start');
       assert.equal(trent.previousClose, 7820);
       // Confirms message text contains structural pivot label
-      assert.ok(res.message?.includes('Pivot: <b>₹7750.00</b> (ATH High)'));
+      assert.ok(res.message?.includes('Pivot: <b>₹7750.00</b> (Highest Since Data Start)'));
     });
 
     it('labels 52W Pattern pivot honestly as Reference: 52W High without fabricating pattern pivot', async () => {
@@ -346,7 +350,7 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
       assert.ok(dixon);
       assert.equal(dixon.structuralPivot, 15200);
       assert.equal(dixon.structuralPivotLabel, 'Reference: 52W High');
-      assert.equal(dixon.setupDetail, 'Cup & Handle (Tier A+, Score: 98) (Depth: 18.5%, 45d base)');
+      assert.equal(dixon.setupDetail, 'Cup & Handle (Tier A+: FLAG_POLE + RVOL_2_5X + TREND_ALIGNED, Score: 98) (Depth: 18.5%, 45d base)');
       assert.ok(res.message?.includes('Reference: <b>₹15200.00</b> (52W High)'));
       assert.ok(res.message?.includes('Status: <i>Pattern candidate — structural pattern pivot pending confirmation</i>'));
       assert.ok(!res.message?.includes('52W High / Pattern Pivot'));

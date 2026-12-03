@@ -636,3 +636,6 @@ export function getStrongestBreakout(flags: {
 export function getMinAthHistoryDays(tradingDaysAvailable: number): number {
   return tradingDaysAvailable >= 500 ? 500 : 250;
 }
+
+
+export { breakoutWindowLabel, DATA_HIGH_DESCRIPTION } from '@/lib/breakout-labels';
