@@ -72,7 +72,7 @@ Branch `feature/cpr-pro-deep-audit-hardening`. Start with [docs/DEEP_AUDIT_REPOR
   - `EXECUTION_MODE`: only `SHADOW` is honoured; any other value is ignored and logged as an error.
   - `BACKTEST_INDEX_BTST_FRICTION_TIER=STATUTORY_FUTURES` gives executable index-BTST costs (the legacy default of 0.2 bps/leg omits STT and brokerage).
   - `BACKTEST_STOCK_BTST_FRICTION_TIER=FUTURES_PROXY|STATUTORY_CASH_DELIVERY`.
-- Market tools & options follow-up: [docs/MARKET_TOOLS_OPTIONS_REVIEW.md](docs/MARKET_TOOLS_OPTIONS_REVIEW.md) (split/bonus-adjusted breakouts and breadth, contract-exact lot sizes, `OPTION_MAX_SPREAD_PCT` spread cap, default 10).
+- Market tools & options follow-up: [docs/MARKET_TOOLS_OPTIONS_REVIEW.md](docs/MARKET_TOOLS_OPTIONS_REVIEW.md) (split/bonus-adjusted breakouts and breadth, contract-exact lot sizes, `OPTION_MAX_SPREAD_PCT` spread cap, default 10; Black-Scholes option SL/target, `OPTION_MIN_DTE_OVERNIGHT` default 3; evidence-based pattern tiers, see [docs/PATTERN_TIER_VALIDATION.md](docs/PATTERN_TIER_VALIDATION.md)).
 - Other reports: [trading logic](docs/TRADING_LOGIC_AUDIT.md) · [data providers](docs/DATA_PROVIDER_AUDIT.md) · [Oracle 1 GB](docs/ORACLE_1GB_OPTIMIZATION.md) · [verification](docs/E2E_VALIDATION_REPORT.md).
 
 ## 📜 Releases & Changelog
