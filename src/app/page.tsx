@@ -92,6 +92,20 @@ export default function DashboardPage() {
   }, []);
 
   // Fetch market status
+  // Real settled win rate from the trade journal (replaces a hardcoded "68.4% Model Baseline").
+  const [journalWinRate, setJournalWinRate] = useState<{ winRate: number; totalTrades: number } | null>(null);
+  useEffect(() => {
+    fetch('/api/journal?limit=1')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const st = data?.stats;
+        if (st && Number(st.totalTrades) > 0 && Number.isFinite(Number(st.winRate))) {
+          setJournalWinRate({ winRate: Number(st.winRate), totalTrades: Number(st.totalTrades) });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     fetch('/api/market-status')
       .then((res) => (res.ok ? res.json() : null))
@@ -238,14 +252,20 @@ export default function DashboardPage() {
         {/* Card 4: Historical Win Rate */}
         <div className="bg-surface-panel border border-border-default rounded-xl p-4 space-y-2 hover:border-border-hover transition-colors">
           <div className="flex items-center justify-between text-text-muted text-[10px] uppercase font-bold">
-            <span>Strategy Win Rate</span>
+            <span>Journal Win Rate</span>
             <CheckCircle2 size={14} className="text-emerald-400" />
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-xl font-bold text-trading-bullish">68.4%</span>
-            <span className="text-[10px] text-text-muted">Model Baseline</span>
+            <span className="text-xl font-bold text-text-primary">
+              {journalWinRate ? `${journalWinRate.winRate.toFixed(1)}%` : '—'}
+            </span>
+            <span className="text-[10px] text-text-muted">Journal, settled</span>
           </div>
-          <p className="text-[10px] text-text-muted">Statutory statutory tier: Futures Proxy</p>
+          <p className="text-[10px] text-text-muted">
+            {journalWinRate
+              ? `${journalWinRate.totalTrades} settled shadow trades · gross, before charges · not a forecast`
+              : 'No settled journal trades yet'}
+          </p>
         </div>
       </section>
 

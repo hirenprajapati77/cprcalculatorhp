@@ -242,7 +242,7 @@ export default function MultiYearBreakoutPage() {
             </span>
           </div>
           <p className="text-xs text-text-tertiary mt-1">
-            Structural multi-year price breakouts (1Y, 2Y, 3Y, 5Y, 10Y, ATH) with VPA volume confirmation.
+            Structural multi-year price breakouts (1Y, 2Y, 3Y, 5Y, 10Y, Data High) with VPA volume confirmation.
           </p>
         </div>
 

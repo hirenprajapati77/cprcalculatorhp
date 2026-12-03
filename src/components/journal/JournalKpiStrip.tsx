@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { fmt, formatPct } from '@/utils/format';
+import { computeJournalKpis } from '@/lib/journal-kpis';
 import {
   TrendingUp,
   TrendingDown,
@@ -18,6 +19,13 @@ export interface JournalKpiStripProps {
     winners: number;
     winRate: number;
     avgPnlPct: number;
+    /** Full filtered-set aggregates from the API (all pages). */
+    openTrades?: number;
+    aggregatesComplete?: boolean;
+    grossPnlSum?: number;
+    estimatedChargesSum?: number;
+    estimatedNetPnlSum?: number;
+    avgEstimatedNetPnlPct?: number;
     byType?: {
       CPR?: { count: number; winRate: number };
       BTST?: { count: number; winRate: number };
@@ -33,68 +41,20 @@ export interface JournalKpiStripProps {
     signalType?: string;
   }>;
   totalFiltered: number;
+  /**
+   * True when a client-side-only filter (search, P&L, direction, status) is active. Those filters
+   * apply to the loaded page only, so the strip then shows page-level figures and says so.
+   */
+  clientFiltered?: boolean;
 }
 
 export const JournalKpiStrip: React.FC<JournalKpiStripProps> = ({
   stats,
   entries,
   totalFiltered,
+  clientFiltered = false,
 }) => {
-  // Aggregate authoritative Gross P&L and modeled Estimated Net P&L across entries
-  const metrics = useMemo(() => {
-    let closedCount = 0;
-    let winCount = 0;
-    let grossPnlSum = 0;
-    let grossPnlPctSum = 0;
-    let estimatedChargesSum = 0;
-    let estimatedNetPnlSum = 0;
-    let estimatedNetPnlPctSum = 0;
-
-    for (const e of entries) {
-      if (e.pnl !== null && e.pnl !== undefined) {
-        closedCount++;
-        grossPnlSum += e.pnl;
-        if (e.pnl > 0) winCount++;
-        if (e.pnlPct !== null && e.pnlPct !== undefined) {
-          grossPnlPctSum += e.pnlPct;
-        }
-
-        if (e.estimatedCharges !== null && e.estimatedCharges !== undefined) {
-          estimatedChargesSum += e.estimatedCharges;
-        }
-
-        if (e.estimatedNetPnl !== null && e.estimatedNetPnl !== undefined) {
-          estimatedNetPnlSum += e.estimatedNetPnl;
-        } else {
-          // Fallback if net pnl not explicitly populated
-          estimatedNetPnlSum += (e.pnl - (e.estimatedCharges ?? 0));
-        }
-
-        if (e.estimatedNetPnlPct !== null && e.estimatedNetPnlPct !== undefined) {
-          estimatedNetPnlPctSum += e.estimatedNetPnlPct;
-        }
-      }
-    }
-
-    const winRate = closedCount > 0 ? (winCount / closedCount) * 100 : (stats?.winRate ?? 0);
-    const avgGrossPct = closedCount > 0 ? grossPnlPctSum / closedCount : (stats?.avgPnlPct ?? 0);
-    const avgNetPct = closedCount > 0 ? estimatedNetPnlPctSum / closedCount : 0;
-    const frictionImpact = grossPnlSum - estimatedNetPnlSum;
-
-    return {
-      closedCount,
-      openCount: Math.max(0, totalFiltered - closedCount),
-      winCount,
-      lossCount: closedCount - winCount,
-      winRate,
-      grossPnlSum,
-      avgGrossPct,
-      estimatedChargesSum,
-      estimatedNetPnlSum,
-      avgNetPct,
-      frictionImpact,
-    };
-  }, [entries, stats, totalFiltered]);
+  const metrics = useMemo(() => computeJournalKpis(stats, entries, clientFiltered), [entries, stats, clientFiltered]);
 
   return (
     <div className="space-y-2 font-mono select-none">
@@ -106,7 +66,9 @@ export const JournalKpiStrip: React.FC<JournalKpiStripProps> = ({
               <Layers size={11} className="text-accent-blue" />
               Total Trades
             </span>
-            <span className="text-[9px] bg-bg-tertiary px-1 rounded">{metrics.closedCount} Settled</span>
+            <span className="text-[9px] bg-bg-tertiary px-1 rounded" title={metrics.scope === 'PAGE' ? 'Figures cover the loaded page only (client-side filter active)' : 'Figures cover all filtered records'}>
+              {metrics.closedCount} Settled{metrics.scope === 'PAGE' ? ' (this page)' : ''}
+            </span>
           </div>
           <div className="mt-2">
             <div className="text-xl font-bold text-text-primary tracking-tight">

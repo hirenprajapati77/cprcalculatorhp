@@ -138,17 +138,17 @@ export const CalculationEmptyState: React.FC<CalculationEmptyStateProps> = ({ on
           <div className="space-y-2 text-xs">
             <div className="bg-accent-green/5 border border-accent-green/20 p-2 rounded">
               <div className="flex justify-between items-center mb-0.5">
-                <span className="font-bold text-accent-green text-[11px]">NARROW CPR (&lt; 0.50%)</span>
+                <span className="font-bold text-accent-green text-[11px]">NARROW CPR (&lt; 0.15&times; ATR% &middot; fallback &lt; 0.30%)</span>
                 <span className="text-[9px] uppercase font-semibold text-accent-green">Trending Setup</span>
               </div>
               <p className="text-[10px] text-text-secondary leading-snug">
-                Volatility compression preceding large directional expansion. High odds of 100+ pt trends.
+                Volatility compression preceding large directional expansion. Historically more prone to directional expansion; not a guarantee.
               </p>
             </div>
 
             <div className="bg-accent-amber/5 border border-accent-amber/20 p-2 rounded">
               <div className="flex justify-between items-center mb-0.5">
-                <span className="font-bold text-accent-amber text-[11px]">NORMAL CPR (0.50% &ndash; 1.00%)</span>
+                <span className="font-bold text-accent-amber text-[11px]">NORMAL CPR (0.15&ndash;0.40&times; ATR% &middot; fallback 0.30&ndash;0.80%)</span>
                 <span className="text-[9px] uppercase font-semibold text-accent-amber">Balanced Setup</span>
               </div>
               <p className="text-[10px] text-text-secondary leading-snug">
@@ -158,7 +158,7 @@ export const CalculationEmptyState: React.FC<CalculationEmptyStateProps> = ({ on
 
             <div className="bg-accent-red/5 border border-accent-red/20 p-2 rounded">
               <div className="flex justify-between items-center mb-0.5">
-                <span className="font-bold text-accent-red text-[11px]">WIDE CPR (&gt; 1.00%)</span>
+                <span className="font-bold text-accent-red text-[11px]">WIDE CPR (&gt; 0.40&times; ATR% &middot; fallback &gt; 0.80%)</span>
                 <span className="text-[9px] uppercase font-semibold text-accent-red">Range-Bound Setup</span>
               </div>
               <p className="text-[10px] text-text-secondary leading-snug">
