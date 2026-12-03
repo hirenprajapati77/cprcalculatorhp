@@ -19,7 +19,7 @@ Baseline and branch were run in the same environment (baseline in a `git worktre
 |---|---|---|---|
 | `tsc --noEmit` | ✅ 0 errors | ✅ 0 errors | Without a generated client there are 134 errors in both (environment) |
 | `npm run lint` | ✅ 0 errors, 8 warnings | ✅ 0 errors, 8 warnings | Warnings are pre-existing |
-| `npm test` (unit) | 1706 tests · 1678 pass · **25 fail** · 2 skip | 1754 tests · 1733 pass · **18 fail** · 2 skip | All failures in both are environment-caused (Prisma engine / network). No test that passed on baseline fails on the branch (see §2) |
+| `npm test` (unit) | 1706 tests · 1678 pass · **25 fail** · 2 skip | 1747–1754 tests · 1726–1733 pass · **18 fail** · 2 skip (two runs) | All failures in both are environment-caused (Prisma engine / network). Totals vary between runs because Prisma unhandled rejections abort a variable number of subtests. No test that passes on baseline fails on the branch (see §2) |
 | Coverage (c8, statements / branches / functions) | 58.01% / 78.45% / 88.88% | 58.17% / 78.57% / 89.00% | Coverage up; thresholds unchanged |
 | Coverage tier gate (`check-coverage-tiers.ts`) | ✅ all tiers pass | ✅ all tiers pass | Tier 1 core lib: 95.22% lines / 87.44% branches / 95.63% functions on branch |
 | `npm run test:e2e` | ✅ 38/38 | ✅ 38/38 | |
@@ -37,7 +37,7 @@ Failures were compared by test name. **No test passing on baseline fails on the 
 `scanner-heatmap-parity` failed once in a full branch run; it passes in isolation on both baseline
 and branch (2/2 runs each), so it is order/timing-flaky, not a regression. Several Prisma-dependent tests
 in `scanner-controller-persist` flip between runs on **both** baseline and branch (unhandled engine errors
-raised after a test ends).
+raised after a test ends); in isolation the file gives 10 pass / 1 fail on both.
 
 ## 3. Tests added (48 new tests, 7 files)
 
