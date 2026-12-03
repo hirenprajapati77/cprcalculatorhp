@@ -18,6 +18,7 @@ import {
 import { parseFyers15mVwapAndCandle } from './overnight/fyers-intraday.util';
 import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.service';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
+import { buildDataProvenance, type DataProvenance } from '@/lib/data-provenance';
 import {
   resolveRangeProvenance,
   quoteSessionFields,
@@ -77,6 +78,8 @@ export interface MarketStockData {
   sma200?: number;
   sessionAggregated?: boolean;
   rangeProvenance?: RangeProvenance | undefined;
+  /** Which provider served the live quote vs the daily history (see src/lib/data-provenance.ts). */
+  dataProvenance?: DataProvenance | undefined;
 }
 
 export interface LiveStatus {
@@ -1535,6 +1538,7 @@ export class MarketService {
             hasAggregatedIntraday,
             isTodayBar: bundle.lastCandle?.date === todayStr,
           }),
+          dataProvenance: buildDataProvenance('yahoo', bundle.source),
         };
         if (sma200 !== undefined) {
           resultData.sma200 = sma200;
@@ -1891,6 +1895,7 @@ export class MarketService {
           hasLiveQuotePrice: quoteFields.hasLiveQuotePrice,
           isTodayBar: last?.date === todayStr,
         }),
+        dataProvenance: buildDataProvenance('fyers', bundle.source),
       };
       if (sma200 !== undefined) {
         resultData.sma200 = sma200;
