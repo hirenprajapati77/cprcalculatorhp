@@ -8,9 +8,19 @@ export async function register() {
     console.log('🚀 CPR Calculator Platform - Node Startup Initialized');
     
     const appVersion = env.APP_VERSION || process.env.npm_package_version || 'unknown';
-    const execMode = env.EXECUTION_MODE || 'SHADOW';
+    const { resolveExecutionMode, isAlertsKillSwitchOn } = await import('@/lib/execution-mode');
+    const exec = resolveExecutionMode(env.EXECUTION_MODE);
     console.log(`📦 VERSION: ${appVersion}`);
-    console.log(`⚙️  MODE:    ${execMode}`);
+    console.log(`⚙️  MODE:    ${exec.mode}`);
+    if (exec.overridden) {
+      console.error(
+        `[Startup] EXECUTION_MODE=${exec.requested} is not supported and was IGNORED — running in SHADOW. ` +
+          'Live execution requires a reviewed code change and explicit owner approval.'
+      );
+    }
+    if (isAlertsKillSwitchOn()) {
+      console.warn('[Startup] ALERTS_KILL_SWITCH is ON — all Telegram alerts are suppressed.');
+    }
 
     if (process.env.NODE_ENV === 'production' && !process.env.TRUST_PROXY) {
       console.warn(

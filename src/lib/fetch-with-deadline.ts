@@ -34,6 +34,9 @@ export async function fetchWithDeadline(
   const timer = setTimeout(() => controller.abort(new Error(`fetch deadline ${timeout}ms exceeded`)), timeout);
   try {
     const res = await fetchImpl(url, { ...init, signal: controller.signal });
+    // Non-standard Response-likes (test doubles, exotic polyfills) cannot be buffered —
+    // return them untouched rather than break the caller.
+    if (typeof (res as Partial<Response>).arrayBuffer !== 'function') return res;
     const body = NULL_BODY_STATUSES.has(res.status) ? null : await readBodyWithAbort(res, controller.signal);
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   } finally {

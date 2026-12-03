@@ -87,4 +87,10 @@ describe('fetchWithDeadline', () => {
       ({ status: 200, statusText: 'OK', headers: new Headers(), arrayBuffer: () => new Promise<ArrayBuffer>(() => {}) }) as unknown as Response);
     await assert.rejects(fetchWithDeadline('http://x/', {}, 100, neverBody));
   });
+
+  it('passes through non-standard response-likes (test doubles) unchanged', async () => {
+    const fake = { ok: true, status: 200, json: async () => ({ a: 1 }) };
+    const res = await fetchWithDeadline('http://x/', {}, 1000, (async () => fake) as unknown as typeof fetch);
+    assert.equal(res as unknown, fake);
+  });
 });
