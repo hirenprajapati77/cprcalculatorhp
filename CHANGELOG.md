@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added & Changed — 3 Dec: Owner Decisions, Market Tools & Deep Audit Hardening (PRs #357–#359)
+### Added & Changed — 3 Dec: Owner Decisions, Market Tools & Deep Audit Hardening (PRs #357–#361)
 
+- **PR #361 (`85c05200`) — Live-Site Verification KPIs, Quotes & Label Fixes**:
+  - **Journal KPI Strip (`src/lib/journal-kpis.ts`, `src/services/journal/trade-journal.service.ts`, `JournalKpiStrip.tsx`):** Computes full-set aggregates (open count, gross, modelled charges, net) on the server instead of summing only the loaded 50-row page; falls back to page figures labelled `(this page)` only when a client-side filter is active.
+  - **Top Bar Live Index Quotes (`TopBar.tsx`):** Fetches live NIFTY and BANKNIFTY LTP from `/api/stock/<INDEX>` every 60s (`—` when unavailable) and removes hardcoded `% change` and `VIX`.
+  - **Dashboard Win Rate (`src/app/page.tsx`):** Replaces hardcoded `68.4%` with the journal's settled win rate and count, marked gross and not a forecast.
+  - **CPR Legend & Market Tools Labels:** Aligns `CalculationEmptyState.tsx` CPR legend with `classifyCprWidth` (`0.15x` / `0.40x` ATR%, `0.30%` / `0.80%` fallback), updates Breakout subtitle from `ATH` to `Data High`, and updates Pattern Breakout tier labels to evidence counts (`3 / 2 / 1 / 0`) with a Tier `C` filter.
+  - **Report & Tests:** Added `docs/LIVE_VERIFICATION_2026-12-03.md`, `journal-kpis.test.ts`, and `journal-stats-aggregates.test.ts`.
 - **PR #359 (`16e08bba`) — Overnight Option DTE Filter, Black-Scholes IV Pricing & Evidence-Based Pattern Tiers**:
   - **Overnight DTE >= 3 (`OP-4`):** Skips short-dated expiries with fewer than 3 trading days left (inclusive of entry and expiry day) via `OPTION_MIN_DTE_OVERNIGHT` (default `3`), fetches the next expiry option chain when needed, and surfaces `"Expiry Too Near"` in `ScannerClient.tsx`.
   - **Black-Scholes IV SL/Target (`OP-7`):** Solves implied volatility from live contract premium via bisection (`src/lib/black-scholes.ts`) and reprices option SL/target at next-session remaining time (`T1`, Fri -> Mon = 3 days). Drops trades whose target cannot cover overnight decay (`THETA_EXCEEDS_TARGET`), attaches `iv`, `delta`, `pricingModel`, `overnightDecay`, `dte`, and falls back to `DEPTH_TABLE` when IV is unsolvable.
