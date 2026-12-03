@@ -12,6 +12,7 @@ import {
 import { isLikelyEtfOrFund } from '@/lib/nse-fund-exclusion';
 import { isValidOhlcvGeometry } from './historical-window-validation';
 import { NSE_SECTOR_MAP } from './nse-sector-map';
+import { buildMarketBreadthQuery } from './adjusted-ohlcv.sql';
 import {
   MARKET_TOOLS_CACHE_TTL_MS,
   MARKET_TOOLS_CACHE_TTL_SEC,
@@ -285,7 +286,9 @@ export class MarketBreadthService {
     const d200 = dateRows[Math.min(199, dateRows.length - 1)]!.date;
 
     // 2. Fetch today's records with historical MA calculations
-    // Optimized single-pass HashAggregate query computing 10, 20, 50, 200 SMA and 52W High/Low per symbol
+    // Optimized single-pass HashAggregate query computing 10, 20, 50, 200 SMA and 52W High/Low per symbol,
+    // on split/bonus-adjusted history (adjusted-ohlcv.sql.ts) so an ex-date does not fake a 52W low
+    // or push the stock below its long MAs.
     // Eliminates expensive 7-window CTE disk spills while preserving 100% mathematical equivalence (MB-01)
     // Protected database-side via SET LOCAL statement_timeout (ISSUE-007)
     const rawStockStats = await executeGuardedQuery(
@@ -308,44 +311,7 @@ export class MarketBreadthService {
             high52w: number | null;
             low52w: number | null;
           }>
-        >`
-          SELECT 
-            t.symbol,
-            t.open,
-            t.high,
-            t.low,
-            t.close,
-            t."prevClose",
-            t.volume,
-            ((t.close - t."prevClose") / NULLIF(t."prevClose", 0)) * 100 as "changePct",
-            a.history_days as "historyDays",
-            CASE WHEN a.cnt10 >= 10 THEN a.ma10 ELSE NULL END as ma10,
-            CASE WHEN a.cnt20 >= 20 THEN a.ma20 ELSE NULL END as ma20,
-            CASE WHEN a.cnt50 >= 50 THEN a.ma50 ELSE NULL END as ma50,
-            CASE WHEN a.cnt200 >= 200 THEN a.ma200 ELSE NULL END as ma200,
-            a.high52w,
-            a.low52w
-          FROM "DailyOhlcv" t
-          JOIN (
-            SELECT 
-              d.symbol,
-              COUNT(*) as history_days,
-              COUNT(CASE WHEN d.date >= ${d10} THEN 1 END) as cnt10,
-              AVG(CASE WHEN d.date >= ${d10} THEN d.close END) as ma10,
-              COUNT(CASE WHEN d.date >= ${d20} THEN 1 END) as cnt20,
-              AVG(CASE WHEN d.date >= ${d20} THEN d.close END) as ma20,
-              COUNT(CASE WHEN d.date >= ${d50} THEN 1 END) as cnt50,
-              AVG(CASE WHEN d.date >= ${d50} THEN d.close END) as ma50,
-              COUNT(CASE WHEN d.date >= ${d200} THEN 1 END) as cnt200,
-              AVG(CASE WHEN d.date >= ${d200} THEN d.close END) as ma200,
-              MAX(CASE WHEN d.date < ${latestDate} THEN d.high END) as high52w,
-              MIN(CASE WHEN d.date < ${latestDate} THEN d.low END) as low52w
-            FROM "DailyOhlcv" d
-            WHERE d.series = 'EQ' AND d.date >= ${oldestDate}
-            GROUP BY d.symbol
-          ) a ON t.symbol = a.symbol
-          WHERE t.date = ${latestDate} AND t.series = 'EQ'
-        `,
+        >(buildMarketBreadthQuery({ oldestDate, latestDate, d10, d20, d50, d200 })),
       {
         statementTimeoutMs: MARKET_TOOLS_QUERY_TIMEOUTS.MARKET_BREADTH_MS,
         label: 'MarketBreadth.rawStockStats',
@@ -542,7 +508,7 @@ export class MarketBreadthService {
   }
 }
 
-function computeUniverseBreadth(
+export function computeUniverseBreadth(
   universe: UniverseBreadth['universe'],
   stats: Array<{
     symbol: string;
@@ -617,21 +583,24 @@ function computeUniverseBreadth(
 
     const historyDays = Number(s.historyDays || 0);
 
-    if (historyDays >= 10) {
+    // Eligibility requires a computable MA. A symbol with enough total history but missing
+    // sessions inside the MA window has ma === null; counting it as eligible made it
+    // permanently "below MA" and biased every above-MA % downward.
+    if (historyDays >= 10 && s.ma10 !== null) {
       ma10EligibleCount++;
-      if (s.ma10 !== null && s.close >= s.ma10) aboveMa10Count++;
+      if (s.close >= s.ma10) aboveMa10Count++;
     }
-    if (historyDays >= 20) {
+    if (historyDays >= 20 && s.ma20 !== null) {
       ma20EligibleCount++;
-      if (s.ma20 !== null && s.close >= s.ma20) aboveMa20Count++;
+      if (s.close >= s.ma20) aboveMa20Count++;
     }
-    if (historyDays >= 50) {
+    if (historyDays >= 50 && s.ma50 !== null) {
       ma50EligibleCount++;
-      if (s.ma50 !== null && s.close >= s.ma50) aboveMa50Count++;
+      if (s.close >= s.ma50) aboveMa50Count++;
     }
-    if (historyDays >= 200) {
+    if (historyDays >= 200 && s.ma200 !== null) {
       ma200EligibleCount++;
-      if (s.ma200 !== null && s.close >= s.ma200) aboveMa200Count++;
+      if (s.close >= s.ma200) aboveMa200Count++;
     }
 
     if (s.changePct >= 4.0) up4PctCount++;
