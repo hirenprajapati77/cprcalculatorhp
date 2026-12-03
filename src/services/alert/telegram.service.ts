@@ -6,6 +6,8 @@ import { BTST_CLOCK } from '@/lib/market-hours';
 import { ADVANCED_SCORE } from '@/config/trading-constants';
 
 import { decrypt } from '../../lib/crypto';
+import { isAlertsKillSwitchOn } from '@/lib/execution-mode';
+import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 
 const MIN_BTST_ALERT_SCORE = ADVANCED_SCORE.READY;
 
@@ -19,6 +21,10 @@ export function escapeTelegramHtml(value: string): string {
 
 export class TelegramService {
   static async sendMessage(text: string, chatId?: string, overrideToken?: string): Promise<{ ok: boolean; reason?: string }> {
+    if (isAlertsKillSwitchOn()) {
+      console.warn('[Telegram] ALERTS_KILL_SWITCH is ON — alert suppressed.');
+      return { ok: false, reason: 'kill_switch' };
+    }
     let token = overrideToken || env.TELEGRAM_BOT_TOKEN;
     let resolvedChatId = chatId || env.TELEGRAM_CHAT_ID;
 
@@ -61,11 +67,9 @@ export class TelegramService {
     const maxAttempts = 2;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
-
       try {
-        const response = await fetch(url, {
+        // 10s deadline covering the response body too (timer was previously cleared before text()).
+        const response = await fetchWithDeadline(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -73,10 +77,7 @@ export class TelegramService {
             text,
             parse_mode: 'HTML'
           }),
-          signal: controller.signal
-        });
-
-        clearTimeout(timeoutId);
+        }, 10000);
 
         if (!response.ok) {
           const errBody = await response.text();
@@ -99,7 +100,6 @@ export class TelegramService {
         }
         return { ok: true };
       } catch (err) {
-        clearTimeout(timeoutId);
         if (attempt < maxAttempts) {
           await new Promise((res) => setTimeout(res, 500));
           continue;

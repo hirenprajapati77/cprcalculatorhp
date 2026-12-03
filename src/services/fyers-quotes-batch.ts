@@ -13,6 +13,13 @@ export interface FyersQuoteFields {
   prev_close_price?: number | undefined;
   atp?: number | undefined;
   volume?: number | undefined;
+  /**
+   * Trading-session date (YYYY-MM-DD, IST) decoded from the Fyers `tt` field.
+   * `tt` is a session-date stamp (epoch seconds at 00:00 UTC of the trading day), not a tick time,
+   * so it can only detect quotes that belong to an EARLIER session — which is exactly the case
+   * that must never be treated as live (suspended scrip, provider serving yesterday's snapshot).
+   */
+  tradeDate?: string | undefined;
 }
 
 export type FyersQuotesApiRow = {
@@ -26,6 +33,7 @@ export type FyersQuotesApiRow = {
     prev_close_price?: number;
     atp?: number;
     volume?: number;
+    tt?: number | string;
   };
 };
 
@@ -127,9 +135,40 @@ export function parseFyersQuotesResponse(
         typeof v.volume === 'number' && Number.isFinite(v.volume) && v.volume >= 0
           ? v.volume
           : undefined,
+      tradeDate: fyersTradeDateFromTt(v.tt),
     });
   }
   return out;
+}
+
+/** Decode Fyers `tt` (epoch seconds, number or numeric string) to an IST YYYY-MM-DD, else undefined. */
+export function fyersTradeDateFromTt(tt: unknown): string | undefined {
+  const n = typeof tt === 'string' && /^\d+$/.test(tt.trim()) ? Number(tt) : tt;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return undefined;
+  const ms = n > 1e12 ? n : n * 1000; // tolerate millisecond stamps
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return undefined;
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+/** NSE continuous session in IST minutes-of-day (09:15–15:30). */
+const SESSION_OPEN_MIN = 9 * 60 + 15;
+const SESSION_CLOSE_MIN = 15 * 60 + 30;
+
+/**
+ * Fail-closed staleness check: during a live NSE session, a quote stamped with an earlier
+ * session date must not be used as live data. Outside the session (pre-open, post-close,
+ * holidays) yesterday's stamp is expected and is not flagged. A quote without `tt` is not
+ * flagged (no evidence either way — other freshness guards still apply).
+ */
+export function isStaleSessionQuote(
+  quote: Pick<FyersQuoteFields, 'tradeDate'>,
+  ist: { dateString: string; isTradingDay: boolean; totalMinutes: number }
+): boolean {
+  if (!quote.tradeDate) return false;
+  if (!ist.isTradingDay) return false;
+  if (ist.totalMinutes < SESSION_OPEN_MIN || ist.totalMinutes > SESSION_CLOSE_MIN) return false;
+  return quote.tradeDate < ist.dateString;
 }
 
 export function buildFyersQuotesUrl(fyersSymbols: string[]): string {

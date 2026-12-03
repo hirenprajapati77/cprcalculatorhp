@@ -81,6 +81,13 @@ test('Fyers 15m VWAP Soft-Fail Decoupling', async (t) => {
     assert.strictEqual(res!.ltp, 3500);
     assert.ok(res!.candle15m != null, 'candle15m should be populated');
     assert.strictEqual(MarketService.isFyersTemporarilyUnavailable(), false);
+    // Deep audit: provenance is attached to the live snapshot (no silent provider mixing).
+    assert.strictEqual(res!.dataProvenance?.quoteProvider, 'fyers');
+    assert.ok(res!.dataProvenance?.historyProvider === 'fyers' || res!.dataProvenance?.historyProvider === 'yahoo');
+    assert.strictEqual(
+      res!.dataProvenance?.mixedProviders,
+      res!.dataProvenance?.historyProvider !== 'fyers'
+    );
   });
 
   await t.test('2. 15m returns HTTP 429: soft-fails to typical VWAP without tripping global rate-limit breaker', async () => {

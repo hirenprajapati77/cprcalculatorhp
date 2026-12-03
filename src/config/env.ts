@@ -84,17 +84,23 @@ const envSchema = z.object({
   
   HISTORICAL_MODE: z.string().optional(),
   BACKTEST_EXECUTION_MODE: z.string().optional(),
+  /** See resolveBacktestFrictionTiers(): EXCHANGE_TURNOVER_ONLY (default) | STATUTORY_FUTURES | CONSERVATIVE */
+  BACKTEST_INDEX_BTST_FRICTION_TIER: z.string().optional(),
+  /** FUTURES_PROXY (default) | STATUTORY_CASH_DELIVERY */
+  BACKTEST_STOCK_BTST_FRICTION_TIER: z.string().optional(),
   // Off by default: marketEvent has no writer yet, so an empty table would otherwise be
   // indistinguishable from "checked recently, found nothing" and force max event-risk on
   // every signal (see EventCalendarService). Flip to 'true' only once a real calendar
   // populator job exists and runs regularly.
   EVENT_CALENDAR_ENFORCE_FRESHNESS: z.string().default('false'),
   /**
-   * DISPLAY-ONLY. Used for UI banners / health payloads (e.g. SHADOW vs LIVE label).
-   * Does NOT gate any broker order placement — no real order-routing path exists
-   * under src/app/api yet. Do not treat this as an execution safety control.
+   * Resolved through resolveExecutionMode() (src/lib/execution-mode.ts): the effective mode is
+   * always SHADOW; any other value is logged as a configuration error and ignored. No broker
+   * order-routing code exists (guarded by src/tests/unit/execution-safety.test.ts).
    */
   EXECUTION_MODE: z.string().optional(),
+  /** Emergency stop for all outbound Telegram alerts (true/1/yes/on). Read at send time. */
+  ALERTS_KILL_SWITCH: z.string().optional(),
   RETENTION_DRY_RUN: z.string().optional(),
   RETENTION_LIMIT: z.coerce.number().optional(),
   SAVE_IGNORE_SIGNALS: z.string().optional(),

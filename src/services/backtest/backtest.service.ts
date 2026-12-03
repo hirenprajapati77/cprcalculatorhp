@@ -32,6 +32,7 @@ import {
   calculateIndexBtstFriction,
   calculateStockBtstFriction,
   calculateIntradayFriction,
+  resolveBacktestFrictionTiers,
 } from '@/lib/friction-calculator';
 
 const connection = {
@@ -490,7 +491,7 @@ export class BacktestService {
                 btstEntry,
                 btstExitPriceForFees,
                 btstTradeResult.positionSize,
-                undefined,
+                resolveBacktestFrictionTiers().stock,
                 btstDirection
               );
               const btstFees = btstFriction.totalFriction;
@@ -512,6 +513,7 @@ export class BacktestService {
                   volumeRatio: evaluation.volumeRatio,
                   vduBand: classifyVduBand(evaluation.volumeRatio),
                   direction: btstDirection,
+                  frictionTier: btstFriction.tierId,
                 },
                 _backtestNote:
                   'Production-aligned BtstRankingService/StbtRankingService (130pt) with historical 5m VWAP/VDU 1.5× at 15:25 IST. P&L is stock spot proxy — not option premium.',
@@ -653,14 +655,14 @@ export class BacktestService {
                 );
 
                 const btstExitPriceForFees = btstTradeResult.exitPrice ?? btstEntry;
-                // Centralized friction calculator: uses default EXCHANGE_TURNOVER_ONLY (0.00002 / 0.2 bps)
-                // to preserve exact numerical continuity with legacy backtests, while supporting
-                // STATUTORY_FUTURES and CONSERVATIVE models via named tiers.
+                // Default EXCHANGE_TURNOVER_ONLY (0.2 bps/leg) preserves legacy comparability but omits
+                // STT/stamp/brokerage/GST (~15× under). Set BACKTEST_INDEX_BTST_FRICTION_TIER=STATUTORY_FUTURES
+                // for executable net P&L. The tier used is recorded in the trade context below.
                 const btstFriction = calculateIndexBtstFriction(
                   btstEntry,
                   btstExitPriceForFees,
                   btstTradeResult.positionSize,
-                  undefined,
+                  resolveBacktestFrictionTiers().index,
                   leg.dir
                 );
                 const btstFees = btstFriction.totalFriction;
@@ -679,6 +681,7 @@ export class BacktestService {
                     regimeTrend: regime.trend,
                     regimeVolatility: regime.volatility,
                     classification: evaluation.classification,
+                    frictionTier: btstFriction.tierId,
                   },
                   _backtestNote:
                     'Production-aligned IndexRankingService (130pt) with historical 5m VWAP/liquidity at 15:25 IST. P&L is index spot proxy — not option premium.',

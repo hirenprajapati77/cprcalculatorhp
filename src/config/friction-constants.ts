@@ -33,7 +33,7 @@ export interface ItemizedStatutoryFuturesConfig extends BaseFrictionTierConfig {
   mode: 'ITEMIZED_FUTURES';
   sttSellRate: number;         // 0.05% on sell turnover (April 2026 schedule)
   stampDutyBuyRate: number;   // 0.002% on buy turnover
-  exchangeRatePerLeg: number; // 0.00173% per leg turnover (NSE futures)
+  exchangeRatePerLeg: number; // 0.00183% per leg turnover (NSE futures, from 1 Mar 2026)
   sebiRate: number;           // ₹10/crore (0.0001%)
   brokeragePerOrder: number;  // Standard discount broker allowance (₹20/order)
   gstRate: number;            // 18% on (brokerage + exchange + sebi)
@@ -44,7 +44,7 @@ export interface ItemizedCashDeliveryConfig extends BaseFrictionTierConfig {
   sttBuyRate: number;         // 0.10% on buy turnover
   sttSellRate: number;        // 0.10% on sell turnover
   stampDutyBuyRate: number;   // 0.015% on buy turnover
-  exchangeRatePerLeg: number; // 0.00297% per leg turnover (NSE cash delivery)
+  exchangeRatePerLeg: number; // 0.00307% per leg turnover (NSE cash, from 1 Mar 2026)
   sebiRate: number;           // ₹10/crore (0.0001%)
   dpChargePerSell: number;    // Depository charge on sell leg (~₹15.93 incl GST)
   brokeragePerOrder: number;  // Discount broker standard (₹0 for delivery)
@@ -55,7 +55,7 @@ export interface ItemizedOptionPremiumConfig extends BaseFrictionTierConfig {
   mode: 'ITEMIZED_OPTION_PREMIUM';
   sttSellRate: number;         // 0.15% on sell premium turnover (April 2026 schedule)
   stampDutyBuyRate: number;   // 0.003% on buy premium turnover
-  exchangeRatePerLeg: number; // 0.05% per leg premium turnover (NSE options)
+  exchangeRatePerLeg: number; // 0.03553% per leg premium turnover (NSE options, from 1 Mar 2026)
   sebiRate: number;           // ₹10/crore (0.0001%)
   brokeragePerOrder: number;  // Standard discount broker allowance (₹20/order)
   gstRate: number;            // 18% on (brokerage + exchange + sebi)
@@ -82,12 +82,14 @@ export const FRICTION_MODELS = {
       STATUTORY_FUTURES: {
         id: 'STATUTORY_FUTURES',
         name: 'Statutory & Regulatory Futures (Modeled All-In)',
-        description: 'Statutory levies (STT 0.05% on sell, stamp duty 0.002% on buy, SEBI turnover ₹10/crore) + exchange transaction charge (0.00173%), brokerage allowance (₹20/order), and GST (18% on brokerage + exchange + SEBI).',
+        description: 'Statutory levies (STT 0.05% on sell, stamp duty 0.002% on buy, SEBI turnover ₹10/crore) + exchange transaction charge (0.00183%), brokerage allowance (₹20/order), and GST (18% on brokerage + exchange + SEBI).',
         isDefault: false,
         mode: 'ITEMIZED_FUTURES',
         sttSellRate: 0.0005,       // 0.05% on sell turnover
         stampDutyBuyRate: 0.00002, // 0.002% on buy turnover
-        exchangeRatePerLeg: 0.0000173, // 0.00173% per leg
+        // NSE circular NSE/FA/73061 (27 Feb 2026, effective 1 Mar 2026): IPFT contribution rolled back,
+        // transaction charge raised to keep member outflow neutral → equity futures ₹183/crore.
+        exchangeRatePerLeg: 0.0000183, // 0.00183% per leg
         sebiRate: 0.000001,        // ₹10 per crore
         brokeragePerOrder: 20,     // ₹20 per order (₹40 round-trip)
         gstRate: 0.18,             // 18% on (brokerage + exchange + sebi)
@@ -125,13 +127,13 @@ export const FRICTION_MODELS = {
       STATUTORY_CASH_DELIVERY: {
         id: 'STATUTORY_CASH_DELIVERY',
         name: 'Cash Equity Delivery (BTST All-In)',
-        description: 'Delivery STT (0.10% buy + 0.10% sell), stamp duty (0.015%), exchange turnover (0.00297%), DP charges (₹15.93 on sell), and GST.',
+        description: 'Delivery STT (0.10% buy + 0.10% sell), stamp duty (0.015%), exchange turnover (0.00307%), DP charges (₹15.93 on sell), and GST.',
         isDefault: false,
         mode: 'ITEMIZED_CASH_DELIVERY',
         sttBuyRate: 0.001,           // 0.10% on buy turnover
         sttSellRate: 0.001,          // 0.10% on sell turnover
         stampDutyBuyRate: 0.00015,   // 0.015% on buy turnover
-        exchangeRatePerLeg: 0.0000297,// 0.00297% per leg
+        exchangeRatePerLeg: 0.0000307,// 0.00307% per leg (NSE cash, from 1 Mar 2026)
         sebiRate: 0.000001,          // ₹10/crore
         dpChargePerSell: 15.93,      // ₹13.50 + 18% GST per scrip
         brokeragePerOrder: 0,        // Discount broker delivery standard
@@ -166,12 +168,12 @@ export const FRICTION_MODELS = {
       RETAIL_STATUTORY: {
         id: 'RETAIL_STATUTORY',
         name: 'Retail Option Buying Drag',
-        description: 'STT 0.15% on sell premium, exchange 0.05% per leg, stamp duty 0.003% on buy, ₹20/order brokerage + 18% GST.',
+        description: 'STT 0.15% on sell premium, exchange 0.03553% per leg, stamp duty 0.003% on buy, ₹20/order brokerage + 18% GST.',
         isDefault: true,
         mode: 'ITEMIZED_OPTION_PREMIUM',
         sttSellRate: 0.0015,         // 0.15% on sell premium
         stampDutyBuyRate: 0.00003,   // 0.003% on buy premium
-        exchangeRatePerLeg: 0.0005,  // 0.05% per leg on premium
+        exchangeRatePerLeg: 0.0003553, // 0.03553% per leg on premium (NSE equity options, from 1 Mar 2026)
         sebiRate: 0.000001,          // ₹10/crore
         brokeragePerOrder: 20,       // ₹20 flat per order (₹40 round-trip)
         gstRate: 0.18,               // 18% on (brokerage + exchange + sebi)

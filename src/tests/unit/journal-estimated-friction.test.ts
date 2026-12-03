@@ -211,9 +211,12 @@ describe('Trade Journal Estimated Friction & Net P&L (Step 4 Non-Destructive Lay
       assert.ok(closeTo(res.estimatedChargesPerUnit, 0.34, 0.05));
       assert.ok(res.estimatedChargesTotal > 90 && res.estimatedChargesTotal < 115);
 
-      // 4. Net P&L reflects higher 0.15% STT (+3.26% net vs +3.31% previously, not -64.5%)
-      assert.ok(closeTo(res.estimatedNetPnl, 2.26, 0.02));
-      assert.ok(closeTo(res.estimatedNetPnlPct, 3.26, 0.05));
+      // 4. Net P&L: 0.15% STT + NSE options fee 0.03553% (from 1 Mar 2026). Hand calc, lot 325:
+      //    STT 23,400×0.0015=35.10; stamp 22,555×0.00003=0.68; exch 45,955×0.0003553=16.33;
+      //    SEBI 0.05; brokerage 40; GST 0.18×56.38=10.15 → ₹102.30 / 325 = ₹0.315 per unit
+      //    → net 2.6 − 0.315 = ₹2.29 (+3.29%), not −64.5%.
+      assert.ok(closeTo(res.estimatedNetPnl, 2.29, 0.02));
+      assert.ok(closeTo(res.estimatedNetPnlPct, 3.29, 0.05));
       assert.ok(closeTo(res.estimatedNetPnl, res.grossPnl - res.estimatedChargesPerUnit));
       assert.ok(res.estimatedNetPnl > 0);
       assert.ok(res.estimatedNetPnlPct > 0);

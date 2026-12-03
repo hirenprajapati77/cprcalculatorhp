@@ -9,12 +9,16 @@ import {
   chunkSymbols,
   FYERS_QUOTES_MAX_PER_REQUEST,
   parseFyersQuotesResponse,
+  isStaleSessionQuote,
+  fyersTradeDateFromTt,
   toFyersEquitySymbol,
   type FyersQuoteFields,
   type FyersQuotesApiResponse,
 } from './fyers-quotes-batch';
 import { parseFyers15mVwapAndCandle } from './overnight/fyers-intraday.util';
 import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.service';
+import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
+import { buildDataProvenance, type DataProvenance } from '@/lib/data-provenance';
 import {
   resolveRangeProvenance,
   quoteSessionFields,
@@ -74,6 +78,8 @@ export interface MarketStockData {
   sma200?: number;
   sessionAggregated?: boolean;
   rangeProvenance?: RangeProvenance | undefined;
+  /** Which provider served the live quote vs the daily history (see src/lib/data-provenance.ts). */
+  dataProvenance?: DataProvenance | undefined;
 }
 
 export interface LiveStatus {
@@ -532,9 +538,19 @@ export class MarketService {
 
         const parsed = parseFyersQuotesResponse(json, market);
         const ttl = this.quoteCacheTtlMs();
+        const ist = getISTTime();
+        let stale = 0;
         for (const [sym, quote] of parsed) {
+          // Fail closed: never cache a previous-session quote as live during market hours.
+          if (isStaleSessionQuote(quote, ist)) {
+            stale++;
+            continue;
+          }
           this.seedFyersQuoteCache(sym, market, quote, ttl);
           seeded++;
+        }
+        if (stale > 0 && this.shouldLogProviderError('fyers-quotes-batch-stale-session')) {
+          console.warn(`[LiveFeed] Fyers quotes batch: skipped ${stale} quote(s) stamped with an earlier session date (tt)`);
         }
 
         // Pacing delay between batch chunks to respect standard plan 5 req/s limit
@@ -1079,18 +1095,13 @@ export class MarketService {
     return String(err);
   }
 
+  /**
+   * Deadline covers headers AND body (fetchWithDeadline buffers the body before the timer is
+   * cleared). Previously the timer was cleared when headers arrived, so a stalled body left
+   * `await res.json()` unbounded.
+   */
   private static async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-    const timeout = Math.max(1000, timeoutMs);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try {
-      return await fetch(url, {
-        ...init,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+    return fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
   }
 
   /**
@@ -1527,6 +1538,7 @@ export class MarketService {
             hasAggregatedIntraday,
             isTodayBar: bundle.lastCandle?.date === todayStr,
           }),
+          dataProvenance: buildDataProvenance('yahoo', bundle.source),
         };
         if (sma200 !== undefined) {
           resultData.sma200 = sma200;
@@ -1728,6 +1740,7 @@ export class MarketService {
                 typeof first.v.volume === 'number' && Number.isFinite(first.v.volume) && first.v.volume >= 0
                   ? first.v.volume
                   : undefined,
+              tradeDate: fyersTradeDateFromTt(first.v.tt),
             };
           }
         }
@@ -1735,6 +1748,14 @@ export class MarketService {
         if (!qv || !MarketService.isPositivePrice(qv.lp)) {
           if (this.shouldLogProviderError(`fyers-quotes-invalid:${fyersSymbol}`)) {
             console.warn(`[LiveFeed] Fyers quotes invalid LTP for ${fyersSymbol}`);
+          }
+          return null;
+        }
+
+        // Fail closed on previous-session quotes during market hours → caller falls back.
+        if (isStaleSessionQuote(qv, getISTTime())) {
+          if (this.shouldLogProviderError(`fyers-quotes-stale-session:${fyersSymbol}`)) {
+            console.warn(`[LiveFeed] Fyers quote for ${fyersSymbol} is stamped ${qv.tradeDate} during today's session; rejecting as stale`);
           }
           return null;
         }
@@ -1874,6 +1895,7 @@ export class MarketService {
           hasLiveQuotePrice: quoteFields.hasLiveQuotePrice,
           isTodayBar: last?.date === todayStr,
         }),
+        dataProvenance: buildDataProvenance('fyers', bundle.source),
       };
       if (sma200 !== undefined) {
         resultData.sma200 = sma200;
