@@ -61,3 +61,21 @@ not been read; verify every time below against them before relying on this memo.
 
 ## 6. Out of scope
 2027-02-08 order-treatment changes, index-contract expiry-day behavior, any change to BTST scoring.
+
+## Addendum (2026-12-02): primary sources and corrections
+- **Primary source found:** SEBI circular HO/47/11/11(3)2025-MRD-POD2/I/23843/2026 dated 2026-10-15 (revises the 2026-01-16 CAS
+  circular). Corroborated by the FYERS notice of 2026-10-23, which restates the timings below. The section 1 timings are
+  now confirmed against the regulator's circular, not only a news article: CAS 15:30-15:40; 15:30-15:31 reference price and
+  transition; 15:31-15:36 market and limit orders; 15:36-15:40 limit only; order entry closes at a random time between 15:38
+  and 15:40; matching at a single price after the random close (this becomes the official closing price); stock derivatives
+  trade to 15:45 including expiry day; expiring index contracts stop at 15:30; post-close session 15:50-16:00; reference price
+  is the VWAP of the last 15 minutes of continuous trading; expiry settlement uses the VWAP of the last 30 minutes.
+- **Effective dates:** everything above from 2026-12-07; changes to carried-forward limit and iceberg orders from 2027-02-08.
+- **Eligibility:** CAS applies to stocks on which derivatives contracts are available ("F&O stocks", per SEBI's 2026-09-12
+  consultation paper), which matches the platform's `isFnO` flag. The earlier "exceptions" wording (news summary) is not
+  detailed in the sources read; the F&O universe drift check should keep running.
+- **Correction on broker square-off times:** no published Dec 7 MIS times were found. Zerodha's 15:25 (equity) and 15:26
+  (F&O) figures are its general timings since 2025-12-26, and its CAS-stock timing under the current regime is 15:12;
+  FYERS' notice says any new MIS times will be communicated separately; other brokers differ (FYERS 15:05 and Share.market
+  15:00 for CAS stocks under the current regime). Any earlier alert cutoff must be anchored to the owner's own broker.
+- An NSE circular number cited in a review session (NSE/CMTR/77355) was not confirmed by any source read here; do not cite it.
