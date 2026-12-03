@@ -3,6 +3,7 @@ import { isValidOhlcvGeometry } from '../market-tools/historical-window-validati
 import { CacheService } from '../cache.service';
 import { getISTTime, isMarketOpen } from '../../lib/market-hours';
 import { alignedYahooSeriesLength } from '../../lib/yahoo-quote';
+import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 
 export interface OHLC {
   date: string; // YYYY-MM-DD
@@ -109,10 +110,8 @@ export class HistoricalProvider {
     let attempts = 0;
     while (attempts < 3) {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
-        const response = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeout);
+        // Deadline covers body read too (previous timer was cleared before response.json()).
+        const response = await fetchWithDeadline(url, {}, 8000);
         if (!response.ok) throw new Error(`5m fetch HTTP ${response.status}`);
         const json = await response.json();
         const result = (json as { chart?: { result?: unknown[] } })?.chart?.result?.[0];
@@ -180,11 +179,8 @@ export class HistoricalProvider {
     let attempts = 0;
     while (attempts < 3) {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000); // 5s timeout
-
-        const response = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeout);
+        // 5s deadline over headers + body (previous timer was cleared before response.json()).
+        const response = await fetchWithDeadline(url, {}, 5000);
 
         if (!response.ok) throw new Error(`Live fetch HTTP ${response.status}`);
         

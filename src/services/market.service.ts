@@ -15,6 +15,7 @@ import {
 } from './fyers-quotes-batch';
 import { parseFyers15mVwapAndCandle } from './overnight/fyers-intraday.util';
 import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.service';
+import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 import {
   resolveRangeProvenance,
   quoteSessionFields,
@@ -1079,18 +1080,13 @@ export class MarketService {
     return String(err);
   }
 
+  /**
+   * Deadline covers headers AND body (fetchWithDeadline buffers the body before the timer is
+   * cleared). Previously the timer was cleared when headers arrived, so a stalled body left
+   * `await res.json()` unbounded.
+   */
   private static async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-    const timeout = Math.max(1000, timeoutMs);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try {
-      return await fetch(url, {
-        ...init,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+    return fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
   }
 
   /**
