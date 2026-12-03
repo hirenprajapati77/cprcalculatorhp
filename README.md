@@ -61,6 +61,19 @@ The platform goes beyond raw signal generation by implementing a realistic, mult
 
 ---
 
+## 🔍 Deep Audit (2026-12-03)
+
+Branch `feature/cpr-pro-deep-audit-hardening`. Start with [docs/DEEP_AUDIT_REPORT.md](docs/DEEP_AUDIT_REPORT.md).
+
+- **Not ready for live trading.** The platform is SHADOW-only by construction (no order-routing code; enforced by `src/tests/unit/execution-safety.test.ts`).
+- **Historical validation** ([docs/SIGNAL_QUALITY_VALIDATION.md](docs/SIGNAL_QUALITY_VALIDATION.md)): 2016–2026 walk-forward on NSE daily data. BTST shows a modest edge over the overnight drift (next-open exit, NIFTY up-trends); STBT is negative net of costs out of sample. Reproduce with `npx tsx scripts/validation/btst-daily-walkforward.ts <dataDir>`.
+- **Safety and backtest env vars:**
+  - `ALERTS_KILL_SWITCH=true` suppresses all Telegram alerts.
+  - `EXECUTION_MODE`: only `SHADOW` is honoured; any other value is ignored and logged as an error.
+  - `BACKTEST_INDEX_BTST_FRICTION_TIER=STATUTORY_FUTURES` gives executable index-BTST costs (the legacy default of 0.2 bps/leg omits STT and brokerage).
+  - `BACKTEST_STOCK_BTST_FRICTION_TIER=FUTURES_PROXY|STATUTORY_CASH_DELIVERY`.
+- Other reports: [trading logic](docs/TRADING_LOGIC_AUDIT.md) · [data providers](docs/DATA_PROVIDER_AUDIT.md) · [Oracle 1 GB](docs/ORACLE_1GB_OPTIMIZATION.md) · [verification](docs/E2E_VALIDATION_REPORT.md).
+
 ## 📜 Releases & Changelog
 For a detailed version history and architectural changes, please see the **[CHANGELOG.md](CHANGELOG.md)**.
 Release `v2.0.0-production` marks the formal transition from a technical terminal into a fully observability-layered overnight execution engine.
