@@ -12,6 +12,7 @@ import {
 import { getSymbolSector } from './market-breadth.service';
 import { isLikelyEtfOrFund } from '@/lib/nse-fund-exclusion';
 import { isValidOhlcvGeometry } from './historical-window-validation';
+import { buildMultiYearBreakoutQuery } from './adjusted-ohlcv.sql';
 import {
   MARKET_TOOLS_CACHE_TTL_MS,
   MARKET_TOOLS_CACHE_TTL_SEC,
@@ -271,9 +272,10 @@ export class MultiYearBreakoutService {
     const oldestDate = dateRows[dateRows.length - 1]!.date;
     const tradingDaysAvailable = dateRows.length;
 
-    // 2. Fetch today's records with trailing max high calculations for 1Y/2Y/3Y/5Y/10Y/ATH
-    // Note: Excludes current day using ROWS BETWEEN N PRECEDING AND 1 PRECEDING to prevent self-comparison
-    // H-06 fix: bound CTE with date >= oldestDate to prevent full-table scan across unbounded historical dates
+    // 2. Fetch today's records with trailing max highs for 1Y/2Y/3Y/5Y/10Y/ATH on SPLIT/BONUS-ADJUSTED
+    // history (see adjusted-ohlcv.sql.ts). Current day excluded from every window. Window maxima are
+    // one aggregate pass at the latest row (was per-row sliding MAX: ~17x slower, same values).
+    // H-06 fix retained: bounded by date >= oldestDate.
     // Protected database-side via SET LOCAL statement_timeout (ISSUE-007)
     const rawStocks = await executeGuardedQuery(
       (tx) =>
@@ -295,49 +297,7 @@ export class MultiYearBreakoutService {
             high10Y: number | null;
             highATH: number | null;
           }>
-        >`
-          WITH RankedHistory AS (
-            SELECT 
-              symbol,
-              series,
-              date,
-              open,
-              high,
-              low,
-              close,
-              "prevClose",
-              volume,
-              COUNT(*) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) as "historyDays",
-              AVG(volume) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING) as "avgVol20",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 249 PRECEDING AND 1 PRECEDING) as "high1Y",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 499 PRECEDING AND 1 PRECEDING) as "high2Y",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 749 PRECEDING AND 1 PRECEDING) as "high3Y",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 1249 PRECEDING AND 1 PRECEDING) as "high5Y",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 2499 PRECEDING AND 1 PRECEDING) as "high10Y",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) as "highATH",
-              ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date DESC) as rn
-            FROM "DailyOhlcv"
-            WHERE series = 'EQ' AND date >= ${oldestDate}
-          )
-          SELECT 
-            symbol,
-            open,
-            high,
-            low,
-            close,
-            "prevClose",
-            volume,
-            "avgVol20",
-            "historyDays",
-            "high1Y",
-            "high2Y",
-            "high3Y",
-            "high5Y",
-            "high10Y",
-            "highATH"
-          FROM RankedHistory
-          WHERE date = ${latestDate} AND rn = 1
-        `,
+        >(buildMultiYearBreakoutQuery(oldestDate, latestDate)),
       {
         statementTimeoutMs: MARKET_TOOLS_QUERY_TIMEOUTS.MULTI_YEAR_BREAKOUT_MS,
         label: 'MultiYearBreakout.rawStocks',

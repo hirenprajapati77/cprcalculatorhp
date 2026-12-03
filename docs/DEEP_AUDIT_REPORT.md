@@ -19,7 +19,7 @@
 |---|---|---|
 | Line-by-line review | `cpr-engine`, `atr`, `rsi`, `ema`, `math`, `pnl`, `friction-calculator`, `friction-constants`, `signal.service`, `btst-ranking`, `stbt-ranking` (rules), `fyers-quotes-batch`, `market.service` (Fyers/Yahoo paths, timeouts, cooldowns, snapshot assembly), `middleware`, `auth-token`, `crypto`, `auth/unlock`, `broker/fyers/callback`, `cron/retention`, `api/journal` (DELETE), `telegram.service` (send path), `instrumentation`, `backtest.service` (friction legs), `historical.provider`, `db.ts`, `prisma/schema.prisma`, PM2 configs, `mem_watchdog.sh`, `deploy_extract.sh` (PM2 usage), CI workflow | 31 files |
 | Targeted pattern review across the codebase | every `fetch`/abort timeout, cron-secret checks on all 14 cron-auth routes, order-routing endpoints, delete paths, provider tagging, kill-switch/execution flags, Phase 5 feature presence | 311 source files (65 k lines incl. UI) |
-| Not reviewed line by line | UI components (52 files), market-tools services (8), most of `overnight/*` beyond scoring, `scripts/` one-offs | — |
+| Not reviewed line by line | UI components (52 files), most of `overnight/*` beyond scoring, `scripts/` one-offs. **Market tools and option logic were reviewed afterwards: see [MARKET_TOOLS_OPTIONS_REVIEW](MARKET_TOOLS_OPTIONS_REVIEW.md)** | — |
 
 Module inventory (non-test source):
 

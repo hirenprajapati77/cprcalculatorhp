@@ -5,6 +5,7 @@ import { safeRatio } from '@/lib/math';
 import { EventCalendarService } from './overnight/event.service';
 import { OPTION_PCR } from '@/config/trading-constants';
 import { toFyersUnderlyingSymbol } from './fyers-quotes-batch';
+import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 
 export interface OptionSuggestion {
   symbol?: string;
@@ -29,7 +30,49 @@ export interface OptionSuggestion {
   volume?: number;
   sl?: number;
   target?: number;
+  /** Bid-ask spread of the selected contract as % of ask; null when no two-sided quote. */
+  spreadPct?: number | null;
+  /** Set when the contract has no two-sided quote (bid or ask missing) — spread cost unknown. */
+  liquidityWarning?: 'NO_TWO_SIDED_QUOTE';
+  /** Where lotSize came from: exact contract row in the Fyers symbol master, underlying-level, or fallback table. */
+  lotSizeSource?: 'CONTRACT' | 'UNDERLYING';
   error?: string;
+}
+
+/** Default hard cap on bid-ask spread (% of ask) for a suggested contract. Override: OPTION_MAX_SPREAD_PCT. */
+export const DEFAULT_OPTION_MAX_SPREAD_PCT = 10;
+
+export function resolveMaxSpreadPct(raw: string | undefined = process.env.OPTION_MAX_SPREAD_PCT): number {
+  const n = raw !== undefined && raw.trim() !== '' ? Number(raw) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_OPTION_MAX_SPREAD_PCT;
+}
+
+/** Spread as % of ask; null when the quote is not two-sided (bid/ask missing) or crossed. */
+export function computeSpreadPct(bid: number | undefined, ask: number | undefined): number | null {
+  const b = bid ?? 0;
+  const a = ask ?? 0;
+  if (!(a > 0) || !(b > 0) || b >= a) return null;
+  return ((a - b) / a) * 100;
+}
+
+/**
+ * Lot size for the EXACT contract when the Fyers symbol master has it, else the underlying-level
+ * value. During an NSE lot-size transition the near and next-month contracts of one stock trade
+ * with different lots (e.g. Oct 2026 revision: Dec 2026 old lot, Jan 2027 new lot), so an
+ * underlying-level number can be wrong for the contract actually suggested.
+ */
+export function resolveContractLotSize(
+  lotSizes: Map<string, number>,
+  contractSymbol: string,
+  underlyingKeys: string[]
+): { lotSize: number; source: 'CONTRACT' | 'UNDERLYING' } | null {
+  const exact = lotSizes.get(contractSymbol);
+  if (exact && exact > 0) return { lotSize: exact, source: 'CONTRACT' };
+  for (const k of underlyingKeys) {
+    const v = lotSizes.get(k);
+    if (v && v > 0) return { lotSize: v, source: 'UNDERLYING' };
+  }
+  return null;
 }
 
 interface ItmCandidate {
@@ -54,9 +97,15 @@ interface ScoredCandidate extends ItmCandidate {
  * The CI test `option-lot-size-staleness.test.ts` asserts this matches the comment in source
  * so that a code edit without a corresponding test/cycle update causes a test failure.
  *
- * Next revision cycle expected: ~Nov 2026 (SEBI biannual F&O lot-size review).
+ * NSE_OCT2026_PARTIAL (deep audit, 2026-12-03): the 43 stocks in NSE's October 2026 revision
+ * (7 downward from Nov 2026 expiries; 27 upward + 9 non-multiple from Jan 2027 expiries) and
+ * SENSEX (20, BSE; changes from Jan 2027) are set to the lot valid for DECEMBER 2026 contracts.
+ * Other entries were NOT re-verified and may predate the April 2026 revision. Upward/special
+ * entries become stale again with January 2027 expiries. Live suggestions resolve the exact
+ * contract's lot from the Fyers symbol master first (resolveContractLotSize); this table is
+ * only the last-resort fallback.
  */
-export const LOT_SIZE_LAST_VERIFIED_CYCLE = 'FAOP70616_OCT2025';
+export const LOT_SIZE_LAST_VERIFIED_CYCLE = 'NSE_OCT2026_PARTIAL';
 
 /** @internal Exported for CI staleness test only — do not use in production logic. */
 export const FALLBACK_LOT_SIZES: Record<string, number> = {
@@ -66,14 +115,14 @@ export const FALLBACK_LOT_SIZES: Record<string, number> = {
   // (https://www.nseindia.com/regulations/content/NSE_circular_FAOP.pdf or
   //  https://www.nseindia.com/products-services/equity-derivatives-lot-size)
   // before every revision cycle and update entries below.
-  'NIFTY': 65, 'BANKNIFTY': 30, 'SENSEX': 10, 'FINNIFTY': 60, 'MIDCPNIFTY': 120,
-  'HDFCBANK': 400, 'RELIANCE': 250, 'ICICIBANK': 700, 'INFY': 400,
-  'ITC': 1600, 'TCS': 175, 'LT': 300, 'SBIN': 750, 'BAJFINANCE': 125,
+  'NIFTY': 65, 'BANKNIFTY': 30, 'SENSEX': 20, 'FINNIFTY': 60, 'MIDCPNIFTY': 120,
+  'HDFCBANK': 650, 'RELIANCE': 250, 'ICICIBANK': 700, 'INFY': 400,
+  'ITC': 1725, 'TCS': 225, 'LT': 300, 'SBIN': 750, 'BAJFINANCE': 125,
   'BHARTIARTL': 950, 'KOTAKBANK': 400, 'AXISBANK': 625, 'M&M': 350,
   'MARUTI': 50, 'TATAMOTORS': 1425, 'SUNPHARMA': 700, 'ASIANPAINT': 200,
   'TITAN': 175, 'HINDUNILVR': 300, 'BAJAJFINSV': 500, 'WIPRO': 1500,
   'HCLTECH': 700, 'ULTRACEMCO': 100,
-  'NTPC': 2250,      // L-3 fix: was 3000; revised to 2250 in SEBI Nov 2025 cycle
+  'NTPC': 1500,      // L-3 fix: was 3000; revised to 2250 in SEBI Nov 2025 cycle
   'TATASTEEL': 4125, // L-3 fix: was 5500; revised to 4125 in SEBI Nov 2025 cycle
   'POWERGRID': 3600, 'INDUSINDBK': 500, 'NESTLEIND': 400, 'GRASIM': 475,
   'TECHM': 600, 'ADANIENT': 300, 'ADANIPORTS': 800, 'ONGC': 3850,
@@ -82,41 +131,41 @@ export const FALLBACK_LOT_SIZES: Record<string, number> = {
   'BAJAJ-AUTO': 125, 'BRITANNIA': 200, 'TATACONSUM': 900, 'COALINDIA': 4200,
   'BPCL': 1800, 'SHRIRAMFIN': 300, 'TRENT': 400, 'BEL': 3800, 'HAL': 300,
   // Mid-cap FNO stocks (30+) — prevents LOT_SIZE_UNAVAILABLE when Fyers CDN CSV times out
-  'SIEMENS': 225, 'ABB': 250, 'DLF': 1100, 'VEDL': 1500, 'NMDC': 4500,
+  'SIEMENS': 225, 'ABB': 250, 'DLF': 1100, 'VEDL': 1150, 'NMDC': 4500,
   'GAIL': 5750, 'IOC': 9750, 'HDFCLIFE': 1100, 'SBICARD': 800,
   'ZOMATO': 4500, 'IRCTC': 875, 'NAUKRI': 125, 'LTIM': 150, 'PERSISTENT': 125,
-  'MUTHOOTFIN': 375, 'CHOLAFIN': 750, 'TATAPOWER': 2700, 'ADANIGREEN': 500,
+  'MUTHOOTFIN': 375, 'CHOLAFIN': 625, 'TATAPOWER': 2700, 'ADANIGREEN': 500,
   'JSWENERGY': 1350, 'NHPC': 6750, 'PIDILITIND': 200, 'DMART': 75, 'GODREJPROP': 225,
-  'BHEL': 2100, 'CANBK': 2700, 'HINDPETRO': 2100, 'JINDALSTEL': 900, 'INDIGO': 150,
-  'MARICO': 1200, 'MOTHERSON': 5000, 'LUPIN': 300, 'AUROPHARMA': 1100, 'POLYCAB': 150,
+  'BHEL': 2625, 'CANBK': 2700, 'HINDPETRO': 2100, 'JINDALSTEL': 900, 'INDIGO': 150,
+  'MARICO': 1200, 'MOTHERSON': 5000, 'LUPIN': 300, 'AUROPHARMA': 1100, 'POLYCAB': 125,
   // Additional active NSE F&O stocks (broadening coverage for Trade Journal & offline mode)
-  '360ONE': 500, 'ABCAPITAL': 3100, 'ADANIENSOL': 675, 'ADANIPOWER': 3550, 'ALKEM': 125,
+  '360ONE': 500, 'ABCAPITAL': 1550, 'ADANIENSOL': 675, 'ADANIPOWER': 3550, 'ALKEM': 125,
   'AMBER': 100, 'AMBUJACEM': 1200, 'ANGELONE': 2500, 'APLAPOLLO': 350, 'ASHOKLEY': 5000,
-  'ASTRAL': 425, 'AUBANK': 1000, 'BAJAJHLDNG': 75, 'BANDHANBNK': 3600, 'BANKBARODA': 2925,
+  'ASTRAL': 425, 'AUBANK': 500, 'BAJAJHLDNG': 75, 'BANDHANBNK': 3600, 'BANKBARODA': 2925,
   'BANKINDIA': 5200, 'BDL': 425, 'BHARATFORG': 500, 'BIOCON': 2500, 'BLUESTARCO': 325,
   'BOSCHLTD': 25, 'BSE': 200, 'CAMS': 825, 'CDSL': 475, 'CGPOWER': 850,
   'COCHINSHIP': 400, 'COFORGE': 475, 'COLPAL': 275, 'CONCOR': 1250, 'CROMPTON': 2150,
-  'CUMMINSIND': 200, 'DABUR': 1250, 'DALBHARAT': 500, 'DELHIVERY': 2075, 'DIXON': 50,
+  'CUMMINSIND': 100, 'DABUR': 1250, 'DALBHARAT': 500, 'DELHIVERY': 2075, 'DIXON': 50,
   'ETERNAL': 2425, 'EXIDEIND': 1800, 'FEDERALBNK': 2500, 'FORCEMOT': 25, 'FORTIS': 775,
   'GLENMARK': 375, 'GMRAIRPORT': 6975, 'GODFRYPHLP': 275, 'GODREJCP': 500, 'GVT&D': 125,
   'HAVELLS': 500, 'HDFCAMC': 300, 'HINDZINC': 1225, 'HYUNDAI': 275, 'ICICIGI': 325,
   'ICICIPRULI': 925, 'IDEA': 71475, 'IDFCFIRSTB': 9275, 'IEX': 4350, 'INDHOTEL': 1000,
   'INDIANB': 1000, 'INDUSTOWER': 1700, 'INOXWIND': 6400, 'IREDA': 4525, 'IRFC': 5425,
   'JIOFIN': 2350, 'JUBLFOOD': 1250, 'KALYANKJIL': 1350, 'KAYNES': 150, 'KEI': 175,
-  'KFINTECH': 575, 'KPITTECH': 775, 'LAURUSLABS': 850, 'LICHSGFIN': 1000, 'LICI': 1400,
+  'KFINTECH': 575, 'KPITTECH': 775, 'LAURUSLABS': 425, 'LICHSGFIN': 1000, 'LICI': 1400,
   'LODHA': 625, 'LTF': 2250, 'LTM': 150, 'MANAPPURAM': 3000, 'MANKIND': 250,
   'MAXHEALTH': 525, 'MAZDOCK': 225, 'MCX': 225, 'MFSL': 400, 'MOTILALOFS': 775,
   'MPHASIS': 275, 'NAM-INDIA': 625, 'NATIONALUM': 1875, 'NBCC': 6500, 'NUVAMA': 150,
-  'NYKAA': 3125, 'OBEROIRLTY': 350, 'OFSS': 100, 'OIL': 1400, 'PAGEIND': 20,
+  'NYKAA': 3125, 'OBEROIRLTY': 350, 'OFSS': 50, 'OIL': 1400, 'PAGEIND': 20,
   'PATANJALI': 1075, 'PAYTM': 725, 'PETRONET': 1900, 'PFC': 1300, 'PGEL': 950,
   'PHOENIXLTD': 350, 'PIIND': 175, 'PNB': 8000, 'PNBHOUSING': 650, 'POLICYBZR': 350,
   'POWERINDIA': 25, 'PREMIERENE': 650, 'PRESTIGE': 450, 'RADICO': 150, 'RBLBANK': 3175,
   'RECLTD': 1575, 'RVNL': 1925, 'SAIL': 4700, 'SAMMAANCAP': 4300, 'SBILIFE': 375,
-  'SHREECEM': 25, 'SOLARINDS': 50, 'SONACOMS': 1225, 'SRF': 200, 'SUPREMEIND': 175,
+  'SHREECEM': 25, 'SOLARINDS': 25, 'SONACOMS': 1225, 'SRF': 200, 'SUPREMEIND': 175,
   'SUZLON': 12700, 'SWIGGY': 1825, 'TATAELXSI': 125, 'TIINDIA': 200, 'TMPV': 1600,
   'TORNTPHARM': 125, 'TVSMOTOR': 175, 'UNIONBANK': 4425, 'UNITDSPR': 400, 'UNOMINDA': 550,
   'UPL': 1355, 'VBL': 1275, 'VMM': 4850, 'VOLTAS': 375, 'WAAREEENER': 175,
-  'YESBANK': 31100, 'ZYDUSLIFE': 900,
+  'YESBANK': 31100, 'ZYDUSLIFE': 450,
 };
 
 export class OptionSuggestionService {
@@ -210,7 +259,8 @@ export class OptionSuggestionService {
    * Used by the theta risk buffer in the dynamic delta SL calculation.
    * Returns null if the expiry cannot be parsed (fail-safe: no theta buffer applied).
    */
-  private static computeDTE(
+  /** @internal exported for tests */
+  static computeDTE(
     optionSymbol: string,
     underlying: string,
     todayStr: string
@@ -233,20 +283,21 @@ export class OptionSuggestionService {
         if (!optionSymbol.startsWith(prefix)) continue;
         const remainder = optionSymbol.substring(prefix.length);
 
-        // Monthly: 26AUG790CE → Aug 2026 (last Tuesday, or previous trading day if holiday)
-        // Note: Per NSE Circulars 108/2025 and 111/2025, effective Sep 1, 2025 all NSE derivative
-        // contracts expire on Tuesday (BSE derivatives expire on Thursday).
+        // Monthly: 26AUG790CE → Aug 2026 (last Tuesday on NSE / last Thursday on BSE, or the
+        // previous trading day if that is a holiday). Per NSE Circulars 108/2025 and 111/2025,
+        // effective Sep 1, 2025 NSE derivatives expire on Tuesday; BSE (SENSEX, BANKEX, SENSEX50)
+        // monthly contracts expire on the last Thursday. Previously the Tuesday rule was applied
+        // to BSE too, understating SENSEX monthly DTE by two days.
         const monthlyMatch = remainder.match(/^(\d{2})([A-Z]{3})\d+(?:\.\d+)?(?:CE|PE)$/);
         if (monthlyMatch) {
           const yy = parseInt(monthlyMatch[1], 10) + 2000;
           const mo = monthMap[monthlyMatch[2]];
           if (mo !== undefined) {
-            // Compute the true last Tuesday of the month in UTC (NSE standard for equity & index derivatives)
-            // Note: 2 = Tuesday. Formula: (dayOfWeek - 2 + 7) % 7
+            const expiryWeekday = prefix.startsWith('BSE:') ? 4 : 2; // 4 = Thursday, 2 = Tuesday
             const lastDay = new Date(Date.UTC(yy, mo + 1, 0));
-            const dayOfWeek = lastDay.getUTCDay(); // 0 = Sun, 2 = Tue
-            const diffToTue = (dayOfWeek - 2 + 7) % 7;
-            lastDay.setUTCDate(lastDay.getUTCDate() - diffToTue);
+            const dayOfWeek = lastDay.getUTCDay();
+            const diffToExpiryDay = (dayOfWeek - expiryWeekday + 7) % 7;
+            lastDay.setUTCDate(lastDay.getUTCDate() - diffToExpiryDay);
 
             // If the last Tuesday is an exchange trading holiday, roll back to the previous trading day
             while (!isNseTradingDay(lastDay)) {
@@ -315,15 +366,14 @@ export class OptionSuggestionService {
       try {
         console.log('[OptionSuggestion] Downloading Fyers symbol master for lot sizes...');
         // 5s timeout prevents hanging the first enrichment call if Fyers CDN is slow at market open.
-        const csvController = new AbortController();
-        const csvTimeout = setTimeout(() => csvController.abort(), 5000);
+        // Deadline covers the multi-MB body too (the previous 5s timer was cleared as soon as
+        // headers arrived, leaving res.text() unbounded). 15s total for headers + body.
         try {
-          let res: Response | undefined;
-          try {
-            res = await fetch('https://public.fyers.in/sym_details/NSE_FO.csv', { signal: csvController.signal });
-          } finally {
-            clearTimeout(csvTimeout);
-          }
+          const res: Response | undefined = await fetchWithDeadline(
+            'https://public.fyers.in/sym_details/NSE_FO.csv',
+            {},
+            15_000
+          );
           if (res && res.ok) {
             const text = await res.text();
             const lines = text.split('\n');
@@ -361,8 +411,8 @@ export class OptionSuggestionService {
             refreshFailureReason = 'aborted before response';
           }
         } catch (innerErr) {
-          if (innerErr instanceof Error && (innerErr.name === 'AbortError' || innerErr.message.includes('aborted'))) {
-            refreshFailureReason = 'download timed out after 5s';
+          if (innerErr instanceof Error && (innerErr.name === 'AbortError' || /aborted|deadline/.test(innerErr.message))) {
+            refreshFailureReason = 'download timed out after 15s';
           } else {
             refreshFailureReason = `network/parsing error: ${innerErr instanceof Error ? innerErr.message : String(innerErr)}`;
           }
@@ -681,10 +731,21 @@ export class OptionSuggestionService {
       return { error: 'EMPTY_CHAIN' };
     }
 
-    // 6. Score all ITM candidates
-    const scored: ScoredCandidate[] = itmCandidates
+    // 6. Score all ITM candidates, then drop any with a two-sided quote wider than the spread cap.
+    //    A wide spread is paid on entry AND exit; on an overnight hold it can exceed the expected
+    //    move. Candidates without a two-sided quote are kept but flagged (cost unknown).
+    const maxSpreadPct = resolveMaxSpreadPct();
+    const allScored: ScoredCandidate[] = itmCandidates
       .map(c => this.scoreCandidate(c, itmCandidates, pcr, type, preferDeeperItm))
       .sort((a, b) => b.score - a.score);
+    const scored = allScored.filter(c => {
+      const sp = computeSpreadPct(c.option.bid, c.option.ask);
+      return sp === null || sp <= maxSpreadPct;
+    });
+    if (scored.length === 0) {
+      console.warn(`[OptionSuggestion] ${cleanSym} ${type}: every ITM candidate exceeds the ${maxSpreadPct}% spread cap.`);
+      return { error: 'ILLIQUID_STRIKE' };
+    }
 
     console.log(`[OptionSuggestion] ${cleanSym} ${type} scored candidates:`, scored.map(c => ({
       strike: c.option.strikePrice, depth: c.itmDepth, score: c.score, breakdown: c.scoreBreakdown
@@ -737,7 +798,10 @@ export class OptionSuggestionService {
       `dte=${dte ?? 'unknown'} thetaBuffer=${thetaBuffer} → SL=${optionSl} target=${optionTarget}`
     );
 
-    const cost = parseFloat((selected.option.ltp * lotSize).toFixed(2));
+    const contractLot = resolveContractLotSize(lotSizes, selected.option.symbol, [cleanSym, lotSizeKey]);
+    const effectiveLotSize = contractLot?.lotSize ?? lotSize;
+    const cost = parseFloat((selected.option.ltp * effectiveLotSize).toFixed(2));
+    const spreadPct = computeSpreadPct(selected.option.bid, selected.option.ask);
 
     const expiryStr = this.extractFyersOptionExpiry(
       selected.option.symbol,
@@ -760,8 +824,11 @@ export class OptionSuggestionService {
       pcr,
       underlyingLtp: ltp,
       formattedName: finalFormattedName,
-      lotSize,
+      lotSize: effectiveLotSize,
+      lotSizeSource: contractLot?.source ?? 'UNDERLYING',
       cost,
+      spreadPct: spreadPct === null ? null : Number(spreadPct.toFixed(2)),
+      ...(spreadPct === null ? { liquidityWarning: 'NO_TWO_SIDED_QUOTE' as const } : {}),
       oi: selected.option.open_interest ?? 0,
       volume: selected.option.volume ?? 0,
       sl: optionSl,

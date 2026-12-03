@@ -295,8 +295,9 @@ describe('Trade Journal Estimated Friction & Net P&L (Step 4 Non-Destructive Lay
       const resFinnifty = resolveOptionLotSize({ symbol: 'NIFTYFIN' });
       assert.equal(resFinnifty, 60);
 
+      // BSE SENSEX lot is 20 for Nov/Dec 2026 expiries (BSE revision; changes again from Jan 2027).
       const resSensex = resolveOptionLotSize({ symbol: '^BSESN' });
-      assert.equal(resSensex, 10);
+      assert.equal(resSensex, 20);
 
       assert.equal(normalizeIndexSymbol('NSE:NIFTY 50'), 'NIFTY');
     });

@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/db';
 import { getISTDateString } from '@/lib/market-hours';
-import { Prisma } from '@prisma/client';
 import { cache } from '@/lib/redis';
 import { withTimeout } from '@/lib/with-timeout';
 import { executeGuardedQuery } from '@/lib/db-query-guard';
@@ -20,6 +19,7 @@ import {
 import { getSymbolSector } from './market-breadth.service';
 import { isLikelyEtfOrFund } from '@/lib/nse-fund-exclusion';
 import { isValidOhlcvGeometry } from './historical-window-validation';
+import { buildPatternBreakoutCandidatesQuery, buildPatternBreakoutCandlesQuery } from './adjusted-ohlcv.sql';
 import {
   MARKET_TOOLS_CACHE_TTL_MS,
   MARKET_TOOLS_CACHE_TTL_SEC,
@@ -286,7 +286,8 @@ export class PatternBreakoutService {
     const oldestDate = dateRows[dateRows.length - 1]!.date;
     const tradingDaysAvailable = dateRows.length;
 
-    // 2. Fetch candidates with 52W High using exact prior 250-day window (excluding current day)
+    // 2. Fetch candidates with 52W High over the prior sessions (excluding current day) on
+    //    split/bonus-adjusted history; one aggregate pass at the latest row.
     // Protected database-side via SET LOCAL statement_timeout (ISSUE-007)
     const rawCandidates = await executeGuardedQuery(
       (tx) =>
@@ -300,33 +301,7 @@ export class PatternBreakoutService {
             high52w: number | null;
             avgVol20: number | null;
           }>
-        >`
-          WITH RankedHistory AS (
-            SELECT 
-              symbol,
-              series,
-              date,
-              close,
-              "prevClose",
-              volume,
-              COUNT(*) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) as "historyDays",
-              MAX(high) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 249 PRECEDING AND 1 PRECEDING) as "high52w",
-              AVG(volume) OVER (PARTITION BY symbol ORDER BY date ASC ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING) as "avgVol20",
-              ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date DESC) as rn
-            FROM "DailyOhlcv"
-            WHERE series = 'EQ' AND date >= ${oldestDate}
-          )
-          SELECT 
-            symbol,
-            close,
-            "prevClose",
-            volume,
-            "historyDays",
-            "high52w",
-            "avgVol20"
-          FROM RankedHistory
-          WHERE date = ${latestDate} AND rn = 1
-        `,
+        >(buildPatternBreakoutCandidatesQuery(oldestDate, latestDate)),
       {
         statementTimeoutMs: MARKET_TOOLS_QUERY_TIMEOUTS.PATTERN_BREAKOUT_MS,
         label: 'PatternBreakout.rawCandidates',
@@ -409,6 +384,9 @@ export class PatternBreakoutService {
     // Bounded by date, NOT full history — full-history fetch here previously
     // grew unbounded as DailyOhlcv accumulated more trading days over time.
     const qualifyingSymbols = qualifyingList.map(s => s.symbol);
+    // Candles are split/bonus-adjusted (adjusted-ohlcv.sql.ts) so a corporate action inside the
+    // window is not read as a 50% crash by the pattern detectors, ret20d or SMA20/50.
+    const candleFromDate = shiftIsoDate(latestDate, -150);
     // Protected database-side via SET LOCAL statement_timeout (ISSUE-007)
     const candleRows = await executeGuardedQuery(
       (tx) =>
@@ -422,13 +400,7 @@ export class PatternBreakoutService {
             close: number;
             volume: bigint | number;
           }>
-        >`
-          SELECT symbol, date, open, high, low, close, volume
-          FROM "DailyOhlcv"
-          WHERE series = 'EQ' AND symbol IN (${Prisma.join(qualifyingSymbols)})
-            AND date >= (${latestDate}::date - INTERVAL '150 days')::date::text
-          ORDER BY symbol ASC, date ASC
-        `,
+        >(buildPatternBreakoutCandlesQuery(qualifyingSymbols, candleFromDate, latestDate)),
       {
         statementTimeoutMs: MARKET_TOOLS_QUERY_TIMEOUTS.PATTERN_BREAKOUT_MS,
         label: 'PatternBreakout.candleRows',
@@ -940,8 +912,10 @@ export class PatternBreakoutService {
     }
 
     // 2. Volume Score (Max 25)
+    // Unknown RVOL (no 20-day volume history) earns no volume points — previously defaulted to
+    // 1.0 and scored 8 as if volume were confirmed average.
     let volumeScore = 0;
-    const rvol = params.rvol20d ?? 1.0;
+    const rvol = params.rvol20d ?? 0;
     if (rvol >= 2.5) {
       volumeScore = 25;
     } else if (rvol >= 1.75) {
@@ -1027,4 +1001,11 @@ export class PatternBreakoutService {
       qualityTier,
     };
   }
+}
+
+/** YYYY-MM-DD shifted by `days` calendar days (UTC arithmetic, no timezone drift). */
+export function shiftIsoDate(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
 }

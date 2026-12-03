@@ -793,6 +793,7 @@ const StockRow = React.memo(({
                          row.optionSuggestion.error === 'NO_ITM_STRIKES_AVAILABLE' ? 'No Budget Match' :
                          row.optionSuggestion.error === 'LOT_SIZE_UNAVAILABLE' ? 'No Lot Size' :
                          row.optionSuggestion.error === 'EVENT_RISK_GATE' ? 'Event Risk Gate' :
+                         row.optionSuggestion.error === 'ILLIQUID_STRIKE' ? 'Spread Too Wide' :
                          `Err: ${row.optionSuggestion.error}`}
                       </span>
                     </div>

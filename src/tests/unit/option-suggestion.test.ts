@@ -234,6 +234,9 @@ test('Option Suggestion — Spread Score tiers', async (t) => {
 
   for (const { bid, ask, expected, label } of spreadCases) {
     await t.test(label, async () => {
+      // This test checks spread SCORING tiers; lift the hard spread cap (default 10%) so a
+      // wide-spread strike can still be selected and its score inspected.
+      process.env.OPTION_MAX_SPREAD_PCT = '100';
       FyersAuthService.getAccessToken = async () => 'mock_token';
       OptionChainService.getOptionChain = async () => ({
         optionsChain: [
@@ -252,6 +255,7 @@ test('Option Suggestion — Spread Score tiers', async (t) => {
       assert.strictEqual(res.scoreBreakdown!.spreadScore, expected, `expected spreadScore=${expected} for bid=${bid} ask=${ask}`);
 
       (OptionSuggestionService as unknown as { loadLotSizes: () => Promise<Map<string, number>> }).loadLotSizes = originalLoadLotSizes;
+      delete process.env.OPTION_MAX_SPREAD_PCT;
     });
   }
 
@@ -471,7 +475,8 @@ test('Option Suggestion — zero OI and zero volume returns NO_VIABLE_STRIKES', 
     assert.strictEqual(FALLBACK_LOT_SIZES['BANKNIFTY'], 30, 'BANKNIFTY fallback lot size must be 30');
     assert.strictEqual(FALLBACK_LOT_SIZES['FINNIFTY'], 60, 'FINNIFTY fallback lot size must be 60');
     assert.strictEqual(FALLBACK_LOT_SIZES['MIDCPNIFTY'], 120, 'MIDCPNIFTY fallback lot size must be 120');
-    assert.strictEqual(FALLBACK_LOT_SIZES['SENSEX'], 10, 'SENSEX fallback lot size must remain 10');
+    // BSE SENSEX lot is 20 for Nov/Dec 2026 expiries (Oct 2026 revision notice); 10 was stale.
+    assert.strictEqual(FALLBACK_LOT_SIZES['SENSEX'], 20, 'SENSEX fallback lot size must be 20 (Dec 2026 contracts)');
   });
 });
 
