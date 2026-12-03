@@ -27,6 +27,8 @@ A production-grade algorithmic validation engine built with Next.js 15, TypeScri
 - **Pace-Normalised Intraday Volume (Step 2)**: Dynamically scales live volume ratios by expected session progress (`expectedVolumeFraction`) across the 375-minute NSE session (09:15–15:30 IST) with opening-spike protection (< 09:30 IST), eliminating artificial score penalties on early-morning breakout candidates against 20-day full-day averages.
 - **Volume Telemetry & Range Provenance (Step 1)**: Asynchronous non-blocking telemetry engine recording quote source provenance (`FYERS_QUOTE`, `INTRADAY_TODAY_BAR`, `STALE_PREV_DAY`) and minute-of-day ratios into `VolumeTelemetry` with automated rolling retention cron pruning (`/api/cron/retention`).
 - **Redis First Caching:** All module-level maps replaced with TTL-managed Redis caches for horizontal scalability.
+- **Black-Scholes IV Option Pricing & DTE Filter:** Overnight option suggestions enforce `OPTION_MIN_DTE_OVERNIGHT` (default `3` trading days), solve live IV via bisection (`src/lib/black-scholes.ts`), re-price SL/target at next-session remaining time (`THETA_EXCEEDS_TARGET` rejection), and enforce `OPTION_MAX_SPREAD_PCT` (`10%`) with exact contract lot sizes.
+- **Corporate-Action Adjusted Market Tools & Evidence Tiers:** Multi-Year Breakout, Pattern Breakout, and Market Breadth adjust historical OHLCV for splits/bonuses via exchange-adjusted previous close, and pattern grading uses validated `EVIDENCE_V1` tiers (`A+`/`A`/`B`/`C`; see [`docs/PATTERN_TIER_VALIDATION.md`](docs/PATTERN_TIER_VALIDATION.md)).
 
 ---
 
