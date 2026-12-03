@@ -1445,6 +1445,12 @@ export default function JournalClient({ initialReportingData }: { initialReporti
               stats={stats}
               entries={filteredEntries}
               totalFiltered={total}
+              clientFiltered={Boolean(
+                filters.search ||
+                (filters.pnlStatus && filters.pnlStatus !== 'ALL') ||
+                (filters.direction && filters.direction !== 'ALL') ||
+                (filters.tradeStatus && filters.tradeStatus !== 'ALL')
+              )}
             />
 
             {/* ── Enterprise Filter Bar & Column Settings ── */}

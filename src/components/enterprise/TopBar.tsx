@@ -9,7 +9,6 @@ import {
   Menu,
   Search,
   Activity,
-  TrendingUp,
   Settings,
   Clock,
   Radio,
@@ -42,6 +41,35 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [isOnline, setIsOnline] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [fyersConnected, setFyersConnected] = useState<boolean | null>(null);
+  // Live index LTPs from /api/stock/<INDEX>. Replaces hardcoded NIFTY 25,180 / BANKNIFTY 53,920 /
+  // VIX 12.45 placeholders that were rendered as if live. null = unavailable → shows "—".
+  const [indexLtp, setIndexLtp] = useState<{ NIFTY: number | null; BANKNIFTY: number | null }>({ NIFTY: null, BANKNIFTY: null });
+  useEffect(() => {
+    let mounted = true;
+    const load = async () => {
+      const next: { NIFTY: number | null; BANKNIFTY: number | null } = { NIFTY: null, BANKNIFTY: null };
+      await Promise.all(
+        (['NIFTY', 'BANKNIFTY'] as const).map(async (sym) => {
+          try {
+            const res = await fetch(`/api/stock/${sym}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            const ltp = Number(data?.current?.ltp ?? data?.current?.price);
+            if (Number.isFinite(ltp) && ltp > 0) next[sym] = ltp;
+          } catch {
+            /* leave null */
+          }
+        })
+      );
+      if (mounted) setIndexLtp(next);
+    };
+    void load();
+    const id = setInterval(load, 60_000);
+    return () => {
+      mounted = false;
+      clearInterval(id);
+    };
+  }, []);
   const { showToast } = useToast();
   const lastMarketToastRef = useRef<number>(0);
   const lastFyersToastRef = useRef<number>(0);
@@ -200,36 +228,20 @@ export const TopBar: React.FC<TopBarProps> = ({
           </span>
         </div>
 
-        {/* NIFTY 50 Ticker Anchor */}
-        <div className="flex items-center gap-1.5 text-[11px] text-text-secondary">
-          <span className="text-text-muted font-bold">NIFTY</span>
-          <span className="font-bold text-text-primary">25,180</span>
-          <span className="text-[10px] text-trading-bullish flex items-center font-semibold">
-            <TrendingUp size={11} className="mr-0.5" /> +0.42%
-          </span>
-        </div>
-
-        <div className="w-[1px] h-3 bg-border-subtle" />
-
-        {/* BANK NIFTY Ticker Anchor */}
-        <div className="flex items-center gap-1.5 text-[11px] text-text-secondary">
-          <span className="text-text-muted font-bold">BANKNIFTY</span>
-          <span className="font-bold text-text-primary">53,920</span>
-          <span className="text-[10px] text-trading-bullish flex items-center font-semibold">
-            <TrendingUp size={11} className="mr-0.5" /> +0.28%
-          </span>
-        </div>
-
-        <div className="w-[1px] h-3 bg-border-subtle" />
-
-        {/* INDIA VIX Indicator */}
-        <div className="flex items-center gap-1 text-[11px] text-text-secondary">
-          <span className="text-text-muted font-bold">VIX</span>
-          <span className="font-bold text-text-primary">12.45</span>
-          <span className="text-[9px] px-1 py-0.2 rounded bg-surface-elevated text-emerald-400 font-semibold">
-            LOW
-          </span>
-        </div>
+        {/* Index LTPs (live from /api/stock; no % change — the endpoint has no previous close) */}
+        {(['NIFTY', 'BANKNIFTY'] as const).map((sym) => (
+          <React.Fragment key={sym}>
+            <div className="flex items-center gap-1.5 text-[11px] text-text-secondary" title="Last traded price">
+              <span className="text-text-muted font-bold">{sym}</span>
+              <span className="font-bold text-text-primary">
+                {indexLtp[sym] !== null
+                  ? indexLtp[sym]!.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                  : '—'}
+              </span>
+            </div>
+            <div className="w-[1px] h-3 bg-border-subtle" />
+          </React.Fragment>
+        ))}
 
         {lastUpdated && (
           <span className="text-[10px] text-text-muted flex items-center gap-1">

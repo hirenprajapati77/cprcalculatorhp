@@ -536,9 +536,40 @@ export class TradeJournalService {
       prisma.tradeJournal.findMany({
         where,
         take: 2000,
-        select: { signalType: true, pnl: true, pnlPct: true },
+        select: { signalType: true, pnl: true, pnlPct: true, entryCmp: true, exitCmp: true, symbol: true, optionContract: true, optionStrike: true },
       }) as unknown as Promise<TradeJournal[]>,
     ]);
+
+    // Full-set aggregates for the KPI strip. The strip previously summed only the current page
+    // (50 rows) and derived "open" as total − closed-on-this-page (e.g. 174 − 44 = 130 open when
+    // only 6 were open).
+    let grossPnlSum = 0;
+    let estimatedChargesSum = 0;
+    let estimatedNetPnlSum = 0;
+    let estimatedNetPnlPctSum = 0;
+    let estimatedNetCount = 0;
+    for (const e of allEntries) {
+      if (e.pnl === null || e.pnl === undefined) continue;
+      grossPnlSum += e.pnl;
+      if (e.exitCmp !== null && e.exitCmp !== undefined && e.entryCmp > 0) {
+        const f = computeJournalEstimatedFriction({
+          entryCmp: e.entryCmp,
+          exitCmp: e.exitCmp,
+          symbol: e.symbol,
+          signalType: e.signalType,
+          optionContract: e.optionContract,
+          optionStrike: e.optionStrike,
+          // Same rule as isShortUnderlyingLeg, without its per-entry warning (log noise on every load).
+          isShortUnderlying: e.signalType === 'STBT' && TradeJournalService.isUnderlyingJournalLeg(e.optionContract ?? ''),
+        });
+        estimatedChargesSum += f.estimatedChargesPerUnit;
+        estimatedNetPnlSum += f.estimatedNetPnl;
+        estimatedNetPnlPctSum += f.estimatedNetPnlPct;
+        estimatedNetCount++;
+      } else {
+        estimatedNetPnlSum += e.pnl;
+      }
+    }
 
     const closed  = allEntries.filter((e: TradeJournal) => e.pnl !== null);
     const overallWinRate = computeWinRate(closed, (e) => e.pnl ?? 0);
@@ -614,6 +645,12 @@ export class TradeJournalService {
             )
           : 0,
         bestSignalType: bestType.type,
+        openTrades:     Math.max(0, allEntries.length - closed.length),
+        aggregatesComplete: allEntries.length === total,
+        grossPnlSum:    parseFloat(grossPnlSum.toFixed(2)),
+        estimatedChargesSum: parseFloat(estimatedChargesSum.toFixed(2)),
+        estimatedNetPnlSum:  parseFloat(estimatedNetPnlSum.toFixed(2)),
+        avgEstimatedNetPnlPct: estimatedNetCount > 0 ? parseFloat((estimatedNetPnlPctSum / estimatedNetCount).toFixed(2)) : 0,
         byType: {
           CPR:  { count: byType.CPR.length,  winRate: winRateByType(byType.CPR)  },
           BTST: { count: byType.BTST.length, winRate: winRateByType(byType.BTST) },

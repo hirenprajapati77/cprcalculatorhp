@@ -389,14 +389,14 @@ export default function PatternBreakoutPage() {
           <div className="flex items-center justify-between text-[10px] text-text-tertiary uppercase">
             <span className="font-semibold flex items-center gap-1">
               <Award size={11} className="text-accent-purple" />
-              A+ Setups (Score 85+)
+              A+ Setups (3/3 evidence)
             </span>
             <span className="text-[8px] bg-accent-purple/10 text-accent-purple font-bold px-1 rounded">ELITE</span>
           </div>
           <div className="text-2xl font-bold text-accent-purple mt-1">
             {report.countsByTier['A+']}
           </div>
-          <div className="text-[10px] text-text-tertiary mt-0.5">High-conviction Pattern + RVOL</div>
+          <div className="text-[10px] text-text-tertiary mt-0.5">Flag & pole + RVOL ≥ 2.5x + trend-aligned</div>
         </div>
       </div>
 
@@ -521,9 +521,10 @@ export default function PatternBreakoutPage() {
               className="bg-bg-tertiary border border-border-primary text-text-primary rounded-md px-2.5 py-1 text-xs focus:outline-none focus:border-accent-blue"
             >
               <option value="ALL">All Tiers</option>
-              <option value="A+">Tier A+ (85+)</option>
-              <option value="A">Tier A (70-84)</option>
-              <option value="B">Tier B (50-69)</option>
+              <option value="A+">Tier A+ (3/3 evidence)</option>
+              <option value="A">Tier A (2/3 evidence)</option>
+              <option value="B">Tier B (1/3 evidence)</option>
+              <option value="C">Tier C (no evidence signal)</option>
             </select>
 
             <select
