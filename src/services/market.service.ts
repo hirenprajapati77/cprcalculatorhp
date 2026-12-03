@@ -9,6 +9,8 @@ import {
   chunkSymbols,
   FYERS_QUOTES_MAX_PER_REQUEST,
   parseFyersQuotesResponse,
+  isStaleSessionQuote,
+  fyersTradeDateFromTt,
   toFyersEquitySymbol,
   type FyersQuoteFields,
   type FyersQuotesApiResponse,
@@ -533,9 +535,19 @@ export class MarketService {
 
         const parsed = parseFyersQuotesResponse(json, market);
         const ttl = this.quoteCacheTtlMs();
+        const ist = getISTTime();
+        let stale = 0;
         for (const [sym, quote] of parsed) {
+          // Fail closed: never cache a previous-session quote as live during market hours.
+          if (isStaleSessionQuote(quote, ist)) {
+            stale++;
+            continue;
+          }
           this.seedFyersQuoteCache(sym, market, quote, ttl);
           seeded++;
+        }
+        if (stale > 0 && this.shouldLogProviderError('fyers-quotes-batch-stale-session')) {
+          console.warn(`[LiveFeed] Fyers quotes batch: skipped ${stale} quote(s) stamped with an earlier session date (tt)`);
         }
 
         // Pacing delay between batch chunks to respect standard plan 5 req/s limit
@@ -1724,6 +1736,7 @@ export class MarketService {
                 typeof first.v.volume === 'number' && Number.isFinite(first.v.volume) && first.v.volume >= 0
                   ? first.v.volume
                   : undefined,
+              tradeDate: fyersTradeDateFromTt(first.v.tt),
             };
           }
         }
@@ -1731,6 +1744,14 @@ export class MarketService {
         if (!qv || !MarketService.isPositivePrice(qv.lp)) {
           if (this.shouldLogProviderError(`fyers-quotes-invalid:${fyersSymbol}`)) {
             console.warn(`[LiveFeed] Fyers quotes invalid LTP for ${fyersSymbol}`);
+          }
+          return null;
+        }
+
+        // Fail closed on previous-session quotes during market hours → caller falls back.
+        if (isStaleSessionQuote(qv, getISTTime())) {
+          if (this.shouldLogProviderError(`fyers-quotes-stale-session:${fyersSymbol}`)) {
+            console.warn(`[LiveFeed] Fyers quote for ${fyersSymbol} is stamped ${qv.tradeDate} during today's session; rejecting as stale`);
           }
           return null;
         }
