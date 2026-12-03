@@ -84,6 +84,10 @@ const envSchema = z.object({
   
   HISTORICAL_MODE: z.string().optional(),
   BACKTEST_EXECUTION_MODE: z.string().optional(),
+  /** See resolveBacktestFrictionTiers(): EXCHANGE_TURNOVER_ONLY (default) | STATUTORY_FUTURES | CONSERVATIVE */
+  BACKTEST_INDEX_BTST_FRICTION_TIER: z.string().optional(),
+  /** FUTURES_PROXY (default) | STATUTORY_CASH_DELIVERY */
+  BACKTEST_STOCK_BTST_FRICTION_TIER: z.string().optional(),
   // Off by default: marketEvent has no writer yet, so an empty table would otherwise be
   // indistinguishable from "checked recently, found nothing" and force max event-risk on
   // every signal (see EventCalendarService). Flip to 'true' only once a real calendar

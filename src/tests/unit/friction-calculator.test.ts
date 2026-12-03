@@ -55,18 +55,18 @@ describe('Centralized Friction Calculator — Named Tiers & Statutory Schedules'
       assert.ok(closeTo(res.stt, 627.50));
       // Stamp duty on buy leg: 1,250,000 * 0.00002 (0.002%) = ₹25.00
       assert.ok(closeTo(res.stampDuty, 25.00));
-      // Exchange fee: 2,505,000 * 0.0000173 (0.00173% per leg) = ₹43.34
-      assert.ok(closeTo(res.exchangeCharges, 43.34));
+      // Exchange fee: 2,505,000 * 0.0000183 (0.00183% per leg, NSE from 1 Mar 2026) = ₹45.84
+      assert.ok(closeTo(res.exchangeCharges, 45.84));
       // SEBI fee: 2,505,000 * 0.000001 = ₹2.51
       assert.ok(closeTo(res.sebiCharges, 2.51));
       // Brokerage: ₹20 * 2 = ₹40.00
       assert.equal(res.brokerage, 40.00);
-      // GST: 18% on (40.00 + 43.34 + 2.51) = ₹15.45
-      assert.ok(closeTo(res.gst, 15.45));
+      // GST: 18% on (40.00 + 45.84 + 2.51) = ₹15.90
+      assert.ok(closeTo(res.gst, 15.90));
 
-      // Total statutory friction = 627.50 + 25.00 + 43.34 + 2.51 + 40.00 + 15.45 = ₹753.80
-      assert.ok(closeTo(res.totalFriction, 753.80, 0.1));
-      assert.ok(closeTo(res.netPnl, 5000 - 753.80, 0.1));
+      // Total statutory friction = 627.50 + 25.00 + 45.84 + 2.51 + 40.00 + 15.90 = ₹756.75
+      assert.ok(closeTo(res.totalFriction, 756.75, 0.1));
+      assert.ok(closeTo(res.netPnl, 5000 - 756.75, 0.1));
       // Effective friction is ~3.0 bps
       assert.ok(res.effectiveBps > 2.9 && res.effectiveBps < 3.1);
     });
@@ -134,8 +134,8 @@ describe('Centralized Friction Calculator — Named Tiers & Statutory Schedules'
       assert.ok(closeTo(res.stampDuty, 15.00));
       // DP charges on sell: ₹15.93
       assert.equal(res.dpCharges, 15.93);
-      // Exchange fee: 202,000 * 0.0000297 = ₹6.00
-      assert.ok(closeTo(res.exchangeCharges, 6.00, 0.05));
+      // Exchange fee: 202,000 * 0.0000307 (NSE cash from 1 Mar 2026) = ₹6.20
+      assert.ok(closeTo(res.exchangeCharges, 6.20, 0.05));
 
       // Total cash delivery friction is ~₹240 (vs ₹60.60 futures proxy)
       assert.ok(res.totalFriction > 235 && res.totalFriction < 245);
@@ -176,16 +176,16 @@ describe('Centralized Friction Calculator — Named Tiers & Statutory Schedules'
       assert.equal(res.stt, 9.75);
       // Stamp duty on buy premium: 5,000 * 0.00003 = ₹0.15
       assert.equal(res.stampDuty, 0.15);
-      // Exchange fee: 11,500 * 0.0005 = ₹5.75
-      assert.equal(res.exchangeCharges, 5.75);
+      // Exchange fee: 11,500 * 0.0003553 (NSE options from 1 Mar 2026) = ₹4.09
+      assert.equal(res.exchangeCharges, 4.09);
       // Brokerage: ₹20 * 2 = ₹40.00
       assert.equal(res.brokerage, 40.00);
-      // GST: 18% on (40.00 + 5.75 + 0.01) = ₹8.24
-      assert.ok(closeTo(res.gst, 8.24, 0.05));
+      // GST: 18% on (40.00 + 4.086 + 0.0115) = ₹7.94
+      assert.ok(closeTo(res.gst, 7.94, 0.05));
 
-      // Total option friction: ~₹63.90 (vs ~₹60.65 prior to April 2026 STT rate increase)
-      assert.ok(closeTo(res.totalFriction, 63.90, 0.1));
-      assert.ok(closeTo(res.netPnl, 1500 - 63.90, 0.1));
+      // Total option friction: 9.75 + 0.15 + 4.086 + 0.0115 + 40 + 7.937 = ~₹61.93
+      assert.ok(closeTo(res.totalFriction, 61.93, 0.1));
+      assert.ok(closeTo(res.netPnl, 1500 - 61.93, 0.1));
     });
 
     it('applies STT to entry sell premium and stamp duty to exit buy premium when isShortOption is true', () => {
@@ -200,11 +200,12 @@ describe('Centralized Friction Calculator — Named Tiers & Statutory Schedules'
       assert.equal(res.stt, 150.00);
       // Buy turnover is on exit leg: 200 * 400 = 80,000 -> Stamp duty: 80,000 * 0.00003 = ₹2.40
       assert.equal(res.stampDuty, 2.40);
-      // Total turnover: 180,000 -> Exchange: 180,000 * 0.0005 = ₹90.00
-      assert.equal(res.exchangeCharges, 90.00);
+      // Total turnover: 180,000 -> Exchange: 180,000 * 0.0003553 = ₹63.95
+      assert.equal(res.exchangeCharges, 63.95);
       assert.equal(res.brokerage, 40.00);
-      assert.ok(closeTo(res.totalFriction, 306.01, 0.1));
-      assert.ok(closeTo(res.netPnl, 20000 - 306.01, 0.1));
+      // 150 + 2.40 + 63.954 + 0.18 + 40 + 0.18*(40 + 63.954 + 0.18) = ~275.28
+      assert.ok(closeTo(res.totalFriction, 275.28, 0.1));
+      assert.ok(closeTo(res.netPnl, 20000 - 275.28, 0.1));
     });
 
     it('asserts 0.15% STT on ₹1,00,000 option sell-premium turnover (₹150 STT)', () => {
@@ -217,11 +218,11 @@ describe('Centralized Friction Calculator — Named Tiers & Statutory Schedules'
       assert.equal(res.stt, 150.00);
       // Buy turnover: 200 * 400 = 80,000 -> Stamp duty: 80,000 * 0.00003 = ₹2.40
       assert.equal(res.stampDuty, 2.40);
-      // Total turnover: 180,000 -> Exchange: 180,000 * 0.0005 = ₹90.00
-      assert.equal(res.exchangeCharges, 90.00);
+      // Total turnover: 180,000 -> Exchange: 180,000 * 0.0003553 = ₹63.95
+      assert.equal(res.exchangeCharges, 63.95);
       assert.equal(res.brokerage, 40.00);
-      // Total friction: 150 + 2.40 + 90 + 0.18 + 40 + (130.18 * 0.18 = 23.43) = ~306.01
-      assert.ok(closeTo(res.totalFriction, 306.01, 0.1));
+      // Total friction: 150 + 2.40 + 63.954 + 0.18 + 40 + (104.134 * 0.18 = 18.74) = ~275.28
+      assert.ok(closeTo(res.totalFriction, 275.28, 0.1));
     });
 
     it('verifies that a flat option trade incurs negative net P&L due to statutory drag', () => {

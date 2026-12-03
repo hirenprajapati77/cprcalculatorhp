@@ -224,19 +224,19 @@ describe('Trading Friction & Fee Model — Baseline Regression Lock', () => {
       // Modeled Statutory Futures breakdown (post-April 2026 NSE schedule):
       // - STT on sell: 0.05% of sell turnover (25,100 * 50 * 0.0005) = ₹627.50
       // - Stamp duty on buy: 0.002% of buy turnover (25,000 * 50 * 0.00002) = ₹25.00
-      // - Exchange turnover: 0.00173% on both legs (2,505,000 * 0.0000173) = ₹43.34
+      // - Exchange turnover: 0.00183% on both legs (2,505,000 * 0.0000183) = ₹45.84 (NSE from 1 Mar 2026)
       // - SEBI turnover: ₹10/crore (2,505,000 * 0.000001) = ₹2.51
       // - Brokerage allowance: ₹20/order * 2 = ₹40.00
-      // - GST (18% on brokerage + exchange + sebi): 0.18 * (40 + 43.34 + 2.51) = ₹15.45
+      // - GST (18% on brokerage + exchange + sebi): 0.18 * (40 + 45.84 + 2.51) = ₹15.90
       const sttSell = exit * qty * 0.0005;
       const stampDutyBuy = entry * qty * 0.00002;
-      const exchangeFee = turnover * 0.0000173;
+      const exchangeFee = turnover * 0.0000183;
       const sebiFee = turnover * 0.000001;
       const brokerage = 40.0;
       const gst = (brokerage + exchangeFee + sebiFee) * 0.18;
       const totalRealisticFuturesFee = sttSell + stampDutyBuy + exchangeFee + sebiFee + brokerage + gst;
 
-      // Realistic fee is approx ₹753.80 vs legacy ₹50.10 (~15x higher)
+      // Realistic fee is approx ₹756.75 vs legacy ₹50.10 (~15x higher)
       assert.ok(closeTo(legacyFee, 50.1));
       assert.ok(totalRealisticFuturesFee > 750 && totalRealisticFuturesFee < 760);
       assert.ok(totalRealisticFuturesFee / legacyFee > 14);

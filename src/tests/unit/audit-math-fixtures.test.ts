@@ -153,3 +153,27 @@ describe('audit fixtures: P&L direction and statutory friction', () => {
     close(f.totalFriction, 2_000_000 * 0.0003);
   });
 });
+
+describe('audit fixtures: backtest friction tier selection', () => {
+  it('defaults to legacy tiers (regression-lock comparability)', async () => {
+    const { resolveBacktestFrictionTiers } = await import('@/lib/friction-calculator');
+    assert.deepEqual(resolveBacktestFrictionTiers({}), { index: 'EXCHANGE_TURNOVER_ONLY', stock: 'FUTURES_PROXY', invalid: [] });
+  });
+
+  it('selects statutory tiers case-insensitively', async () => {
+    const { resolveBacktestFrictionTiers } = await import('@/lib/friction-calculator');
+    assert.deepEqual(resolveBacktestFrictionTiers({ index: 'statutory_futures', stock: ' STATUTORY_CASH_DELIVERY ' }), {
+      index: 'STATUTORY_FUTURES',
+      stock: 'STATUTORY_CASH_DELIVERY',
+      invalid: [],
+    });
+  });
+
+  it('unknown values fall back to defaults and are reported', async () => {
+    const { resolveBacktestFrictionTiers } = await import('@/lib/friction-calculator');
+    const r = resolveBacktestFrictionTiers({ index: 'ZERO', stock: 'FREE' });
+    assert.equal(r.index, 'EXCHANGE_TURNOVER_ONLY');
+    assert.equal(r.stock, 'FUTURES_PROXY');
+    assert.equal(r.invalid.length, 2);
+  });
+});

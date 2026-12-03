@@ -263,3 +263,39 @@ export function estimateOptionPremiumFriction(
     tierName: tier.name,
   };
 }
+
+/**
+ * Backtest friction-tier selection (deep audit, P1).
+ *
+ * The index-BTST default (EXCHANGE_TURNOVER_ONLY, 0.2 bps/leg) omits futures STT (0.05% on the
+ * sell leg since 1 Apr 2026), stamp duty, brokerage and GST — ~15× below the modeled all-in
+ * cost — so default index-BTST backtest net P&L is a paper figure, not an executable one.
+ * The default is kept for regression-lock comparability; set
+ *   BACKTEST_INDEX_BTST_FRICTION_TIER=STATUTORY_FUTURES
+ *   BACKTEST_STOCK_BTST_FRICTION_TIER=FUTURES_PROXY | STATUTORY_CASH_DELIVERY
+ * to report executable net results. Unknown values fall back to the default (never throw in a
+ * long-running backtest) and are reported via `invalid`.
+ */
+export function resolveBacktestFrictionTiers(
+  raw: { index?: string | undefined; stock?: string | undefined } = {
+    index: process.env.BACKTEST_INDEX_BTST_FRICTION_TIER,
+    stock: process.env.BACKTEST_STOCK_BTST_FRICTION_TIER,
+  }
+): { index: IndexBtstFrictionTier; stock: StockBtstFrictionTier; invalid: string[] } {
+  const invalid: string[] = [];
+  const idx = raw.index?.trim().toUpperCase();
+  const stk = raw.stock?.trim().toUpperCase();
+  const indexTiers = Object.keys(FRICTION_MODELS.INDEX_BTST.TIERS) as IndexBtstFrictionTier[];
+  const stockTiers = Object.keys(FRICTION_MODELS.STOCK_BTST.TIERS) as StockBtstFrictionTier[];
+  let index: IndexBtstFrictionTier = FRICTION_MODELS.INDEX_BTST.DEFAULT_TIER;
+  let stock: StockBtstFrictionTier = FRICTION_MODELS.STOCK_BTST.DEFAULT_TIER;
+  if (idx) {
+    if ((indexTiers as string[]).includes(idx)) index = idx as IndexBtstFrictionTier;
+    else invalid.push(`BACKTEST_INDEX_BTST_FRICTION_TIER=${raw.index}`);
+  }
+  if (stk) {
+    if ((stockTiers as string[]).includes(stk)) stock = stk as StockBtstFrictionTier;
+    else invalid.push(`BACKTEST_STOCK_BTST_FRICTION_TIER=${raw.stock}`);
+  }
+  return { index, stock, invalid };
+}
