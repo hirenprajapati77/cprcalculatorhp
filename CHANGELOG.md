@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added & Changed — 3 Dec: Owner Decisions, Market Tools & Deep Audit Hardening (PRs #357–#359)
+
+- **PR #359 (`16e08bba`) — Overnight Option DTE Filter, Black-Scholes IV Pricing & Evidence-Based Pattern Tiers**:
+  - **Overnight DTE >= 3 (`OP-4`):** Skips short-dated expiries with fewer than 3 trading days left (inclusive of entry and expiry day) via `OPTION_MIN_DTE_OVERNIGHT` (default `3`), fetches the next expiry option chain when needed, and surfaces `"Expiry Too Near"` in `ScannerClient.tsx`.
+  - **Black-Scholes IV SL/Target (`OP-7`):** Solves implied volatility from live contract premium via bisection (`src/lib/black-scholes.ts`) and reprices option SL/target at next-session remaining time (`T1`, Fri -> Mon = 3 days). Drops trades whose target cannot cover overnight decay (`THETA_EXCEEDS_TARGET`), attaches `iv`, `delta`, `pricingModel`, `overnightDecay`, `dte`, and falls back to `DEPTH_TABLE` when IV is unsolvable.
+  - **Evidence-Based Pattern Tiers (`MT-7`, `MT-5`):** Rebuilds `qualityTier` on 2016–2026 validation (`FLAG_POLE`, `RVOL_2_5X`, `TREND_ALIGNED` -> `A+`/`A`/`B`/`C` `EVIDENCE_V1`), updates watch alerts and Trade-Ready filter to Tier `A`/`A+` (`evidenceCount >= 2`), and relabels `ATH` as `Data High` / `Highest Since Data Start` in UI while preserving `ATH` in API responses.
+  - **Validation Report & Harness:** Added `docs/PATTERN_TIER_VALIDATION.md`, `scripts/validation/pattern-breakout-forward-returns.ts`, and `docs/validation/pattern-breakout-forward-returns.json`.
+- **PR #358 (`2ef26887`) — Market Tools Corporate-Action Adjustments, Multi-Year Query & Option Fixes**:
+  - **Corporate-Action Adjusted OHLCV (`src/services/market-tools/adjusted-ohlcv.sql.ts`):** Adjusts historical prices for splits and bonuses using exchange-adjusted previous close across Multi-Year Breakout, Pattern Breakout, and Market Breadth.
+  - **Multi-Year Breakout Query Optimization:** Rewrote the multi-year breakout query using aggregate SQL CTEs (23.6s at 5M rows vs >12m timeout previously).
+  - **Option & Expiry Fixes:** Exact contract lot sizing (including Oct 2026 NSE lot-size revisions and SENSEX 20 fallback), `OPTION_MAX_SPREAD_PCT=10`, BSE Thursday monthly expiry, and 15s `NSE_FO.csv` fetch deadline.
+  - **Review Report:** Added `docs/MARKET_TOOLS_OPTIONS_REVIEW.md`.
+- **PR #357 (`b6143ac2`) — Deep Audit Hardening, Safety Guards & Validation**:
+  - Upgraded `next@15.5.29`, added `fetchWithDeadline`, Fyers `tt` stale-session rejection, `SHADOW` mode pinning + `ALERTS_KILL_SWITCH`, Mar 2026 statutory friction fees + selectable backtest tiers, `dataProvenance`, `SignalQualityService.reasons[]`, BTST walk-forward harness, and `docs/DEEP_AUDIT_REPORT.md` + `docs/SIGNAL_QUALITY_VALIDATION.md`.
+
+### Changed & Fixed — 1–3 Dec: CAS Regime Cutoff, Dec 7 Framework Memo & Ops (PRs #350–#356)
+
+- **PR #356 (`e53dab10`) & PR #355 (`26e4d1b4`) — NSE Dec 7 Closing Framework Memo**:
+  - Documented SEBI Circular `HO/47/11/11(3)2025-MRD-POD2/I/23843/2026` (15 Oct 2026) and FYERS Oct 23 notice in `docs/decisions/nse-dec7-closing-framework-2026-12-01.md`; added legacy warning in `src/config/market-profile.ts` that `CLOSING_AUCTION` encodes the Aug 3–Dec 4 regime and `CONTINUOUS` remains the right profile from Dec 7.
+- **PR #353 (`2c7eecf9`) & PR #352 (`5365e01e`) — Regime-Aware F&O Cutoff**:
+  - Froze F&O continuous breakout alerts at `15:15 IST` under the Dec 1–4 CAS regime and auto-switches back to `15:30 IST` from `2026-12-07`.
+- **PR #354 (`a8586cc5`) — Security**: Bumped `cross-spawn` to `7.1.2` (`GHSA-ghv9-86vm-4v8m`).
+- **PR #351 (`cb6cbd90`) & PR #350 (`25c72e81`) — Ops & Observability**:
+  - Added `[OrbEvent]` and `[PaceShadow]` archive-before-flush in `ops/deploy_extract.sh`, `BREAKOUT_TARGET_GATE_MODE` export to PM2, and startup boot banner logging.
+
 ### Changed — 24 Nov: Pace-volume flag held OFF, shadow logging added
 
 - `FEATURE_PACE_VOLUME` is `"false"` in production (server `.env`); the "activated in production" notes under #332 are superseded.
