@@ -84,12 +84,16 @@ export class SignalQualityService {
     if (eventRisk >= 80) lowQualityReasons.push(`EVENT_RISK(${eventRisk}${eventRiskReason ? `:${eventRiskReason}` : ''})`);
     // Stricter than the absolute 10-point cutoff
     if (conflictConfidence < 15) lowQualityReasons.push(`DIRECTION_CONFLICT(|long-short|=${conflictConfidence}<15)`);
+    if (stock.rangeProvenance === 'STALE_PREV_DAY') lowQualityReasons.push('STALE_RANGE_PROVENANCE');
 
     const watchlistReasons: string[] = [];
     if (regimeFit < 50) watchlistReasons.push(`REGIME_MISMATCH(${direction} vs ${regime.trend})`);
     if (liquidityQuality < 80) watchlistReasons.push(`LIQUIDITY_TIER(liquidityQuality=${liquidityQuality})`);
     // UNKNOWN is fetch failure only — empty calendar is HIGH/severity 0 (see EventCalendarService).
     if (maxSeverityEvent.confidence === 'UNKNOWN') watchlistReasons.push('EVENT_CALENDAR_UNAVAILABLE');
+    if (stock.dataProvenance?.mixedProviders) watchlistReasons.push('MIXED_DATA_PROVIDERS');
+    if (stock.dataProvenance?.fallbackActive) watchlistReasons.push('FALLBACK_DATA_PROVIDER');
+    if ((stock as { isSyntheticAtr?: boolean }).isSyntheticAtr) watchlistReasons.push('SYNTHETIC_ATR');
 
     let reasons: string[] = [];
     if (lowQualityReasons.length > 0) {
