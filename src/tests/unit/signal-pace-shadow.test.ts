@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SignalService } from '@/services/signal.service';
 import type { MarketStockData } from '@/services/market.service';
+import { buildPaceShadowPayload } from '@/lib/pace-shadow';
+
+// SignalService no longer logs [PaceShadow]: it returns the context and ScannerService logs it after
+// its hold/reclaim pass. These tests build the payload from the returned context (first pass only).
 
 test('Pace shadow logs divergent symbols but never changes live volumeRatio when flag is off', () => {
   const originalFlag = process.env.FEATURE_PACE_VOLUME;
@@ -44,9 +48,11 @@ test('Pace shadow logs divergent symbols but never changes live volumeRatio when
     };
     const res = SignalService.getSignals(stock);
     assert.strictEqual(res.volumeRatio, res.rawVolumeRatio, 'live ratio must stay raw while flag is off');
-    const line = logs.find((l) => l.startsWith('[PaceShadow]'));
-    assert.ok(line, 'expected a [PaceShadow] log line');
-    const payload = JSON.parse(line!.replace('[PaceShadow] ', ''));
+    assert.strictEqual(logs.filter((l) => l.startsWith('[PaceShadow]')).length, 0, 'SignalService must not log the shadow');
+    assert.ok(res.paceShadow, 'expected a pace shadow context');
+    const payload = buildPaceShadowPayload(res.paceShadow!, res.signals, null) as Record<string, any>;
+    assert.ok(payload, 'expected a shadow payload');
+    assert.strictEqual(payload.schema, 2);
     assert.strictEqual(payload.symbol, 'SHADOW_TEST');
     assert.ok(payload.pace >= 1.5 && payload.raw < 1.5);
     assert.ok(payload.gained.includes('BREAKOUT'), 'log only signals pace would add');
@@ -97,8 +103,9 @@ test('Pace shadow stays silent when volume diverges but no breakout/ORB would be
       rangeProvenance: 'INTRADAY_TODAY_BAR',
       candle15m: { open: 100, high: 102, low: 100, close: 101, volume: 5000 },
     };
-    SignalService.getSignals(stock);
+    const res = SignalService.getSignals(stock);
     assert.strictEqual(logs.filter((l) => l.startsWith('[PaceShadow]')).length, 0);
+    assert.strictEqual(res.paceShadow ? buildPaceShadowPayload(res.paceShadow, res.signals, null) : null, null);
   } finally {
     globalThis.Date = RealDate;
     console.info = originalInfo;
@@ -145,6 +152,8 @@ function runShadow(volume: number, symbol: string): { logs: string[]; live: stri
       candle15m: { open: 100, high: 103, low: 99, close: 102, volume: 5000 },
     };
     const res = SignalService.getSignals(stock);
+    const payload = res.paceShadow ? buildPaceShadowPayload(res.paceShadow, res.signals, null) : null;
+    if (payload) logs.push('[PaceShadow] ' + JSON.stringify(payload));
     return { logs, live: res.signals };
   } finally {
     globalThis.Date = RealDate;

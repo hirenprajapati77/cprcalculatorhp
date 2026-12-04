@@ -17,9 +17,8 @@ import {
 import { calculateRSI, classifyRSI } from '@/lib/rsi';
 import { detectEmaCross } from '@/lib/ema';
 import { applyBreakoutSignals } from '@/lib/breakout-confirm';
-import { evaluatePaceShadow, createShadowLogThrottle, gainedSignals } from '@/lib/pace-shadow';
+import { evaluatePaceShadow, createShadowLogThrottle, type PaceShadowContext } from '@/lib/pace-shadow';
 
-const paceShadowThrottle = createShadowLogThrottle(15);
 // One [OrbEvent] per symbol+direction per day (cooldown longer than a session).
 const orbEventThrottle = createShadowLogThrottle(24 * 60);
 
@@ -35,6 +34,8 @@ export interface SignalResult {
   rawVolumeRatio: number;
   /** Pace-normalised volume ratio = rawVolumeRatio / expectedVolumeFraction(minuteOfDay). */
   volumeRatio: number;
+  /** Pace shadow inputs (flag off, divergent volume, live session only). Logged by ScannerService. */
+  paceShadow: PaceShadowContext | null;
   /**
    * NOTE: this is a range-based proxy (pivot ± range*0.25), not a true Market Profile
    * Value Area derived from volume distribution. Do not treat vah/val/poc here as
@@ -455,11 +456,12 @@ export class SignalService {
     }
 
     // ── Pace shadow (observability only) ─────────────────────────────────────
-    // While FEATURE_PACE_VOLUME is off, re-run the breakout / ORB decisions with the pace
-    // ratio on scratch arrays and log ONLY signals pace would have added that raw volume
-    // did not (BREAKOUT, BREAKDOWN, ORB_LONG, ORB_SHORT), at most once per symbol+signal
-    // per 15 minutes. Never alters volumeRatio or live signals. grep "[PaceShadow]".
+    // While FEATURE_PACE_VOLUME is off, capture what's needed to re-run the breakout / ORB
+    // decisions with the pace ratio. Nothing is logged here: ScannerService logs "[PaceShadow]"
+    // after its hold/reclaim pass so the shadow is compared with the FINAL live signals.
+    // Other callers (BTST jobs, backtests, index discovery) ignore it. Never alters live signals.
     // See docs/decisions/pace-volume-flag-off-2026-11-24.md.
+    let paceShadow: PaceShadowContext | null = null;
     if (!isPaceVolumeEnabled) {
       const minuteOfDay = getISTTime().totalMinutes;
       const shadow = evaluatePaceShadow({
@@ -470,62 +472,19 @@ export class SignalService {
         isReplay: Boolean(normalizedAsOfDate),
       });
       if (shadow && (shadow.divergent || shadow.divergentV2)) {
-        const dateString = getISTTime().dateString;
-        const WATCH = ['BREAKOUT', 'BREAKDOWN', 'ORB_LONG', 'ORB_SHORT'];
-        // Re-run breakout + ORB on scratch arrays with a hypothetical volume ratio.
-        const simulate = (ratio: number): string[] => {
-          const sim: string[] = [];
-          applyBreakoutSignals(sim, ratio, ltp, tc, bc, {
-            open: stock.open,
-            high: stock.high,
-            low: stock.low,
-            candle15m: stock.candle15m,
-            holdMinutes: null,
-            allowSessionReclaim: false,
-          });
-          const orb =
-            openingRange && orbWindowOpen
-              ? isOrbBreakout(
-                  ltp,
-                  openingRange.orHigh,
-                  openingRange.orLow,
-                  ratio,
-                  VOLUME_THRESHOLDS.BREAKOUT_RATIO,
-                  rawVolumeRatio
-                )
-              : null;
-          if (orb === 'LONG') sim.push('ORB_LONG');
-          else if (orb === 'SHORT') sim.push('ORB_SHORT');
-          return sim;
+        paceShadow = {
+          symbol: stock.symbol,
+          dateString: getISTTime().dateString,
+          minuteOfDay,
+          shadow,
+          rawVolumeRatio,
+          ltp,
+          tc,
+          bc,
+          session: { open: stock.open, high: stock.high, low: stock.low, candle15m: stock.candle15m },
+          orb: openingRange && orbWindowOpen ? { orHigh: openingRange.orHigh, orLow: openingRange.orLow } : null,
+          provenance: stock.rangeProvenance ?? null,
         };
-        // v1 = current curve; v2 = empirical curve. Throttled separately so one cannot mask the other.
-        const gained = gainedSignals(signals, simulate(shadow.paceVolumeRatio), WATCH).filter((sig) =>
-          paceShadowThrottle(`${stock.symbol}:${sig}`, dateString, minuteOfDay)
-        );
-        const gainedV2 = gainedSignals(signals, simulate(shadow.paceVolumeRatioV2), WATCH).filter((sig) =>
-          paceShadowThrottle(`${stock.symbol}:v2:${sig}`, dateString, minuteOfDay)
-        );
-        if (gained.length > 0 || gainedV2.length > 0) {
-          console.info(
-            '[PaceShadow] ' +
-              JSON.stringify({
-                symbol: stock.symbol,
-                date: dateString,
-                minuteOfDay,
-                gained,
-                gainedV2,
-                raw: Number(rawVolumeRatio.toFixed(4)),
-                pace: Number(shadow.paceVolumeRatio.toFixed(3)),
-                paceV2: Number(shadow.paceVolumeRatioV2.toFixed(3)),
-                expected: Number(shadow.expectedFraction.toFixed(4)),
-                expectedV2: Number(shadow.expectedFractionV2.toFixed(4)),
-                ltp,
-                tc,
-                bc,
-                provenance: stock.rangeProvenance ?? null,
-              })
-          );
-        }
       }
     }
 
@@ -588,6 +547,7 @@ export class SignalService {
       hotZone,
       rawVolumeRatio,
       volumeRatio,
+      paceShadow,
       moneyZone: { vah, val, poc },
     };
   }

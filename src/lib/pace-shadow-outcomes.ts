@@ -6,6 +6,9 @@
  * (BREAKOUT, BREAKDOWN, ORB_LONG, ORB_SHORT). So every event here is a signal the live system did not take.
  */
 export type ShadowDirection = 'LONG' | 'SHORT';
+export type ShadowSignal = 'BREAKOUT' | 'BREAKDOWN' | 'ORB_LONG' | 'ORB_SHORT';
+/** CPR breakout (vs TC/BC) or opening-range breakout (vs OR high/low). Scored and grouped separately. */
+export type ShadowSetup = 'CPR' | 'ORB';
 export type CurveVersion = 'v1' | 'v2';
 export type Cohort = 'both' | 'v1_only' | 'v2_only';
 
@@ -13,6 +16,15 @@ export interface ShadowVersionEvent {
   symbol: string;
   date: string;
   direction: ShadowDirection;
+  signal: ShadowSignal;
+  setup: ShadowSetup;
+  /**
+   * The level this signal broke: TC/BC for CPR, OR high/low for ORB. null for ORB events from
+   * schema-1 lines (logged before the opening range was recorded): false-break is then unknown.
+   */
+  level: number | null;
+  /** 1 = logged by SignalService first pass only; 2 = logged by ScannerService after hold/reclaim. */
+  schema: number;
   version: CurveVersion;
   minuteOfDay: number;
   ltp: number;
@@ -24,6 +36,12 @@ export interface ShadowVersionEvent {
 
 const LONG_SIGNALS = new Set(['BREAKOUT', 'ORB_LONG']);
 const SHORT_SIGNALS = new Set(['BREAKDOWN', 'ORB_SHORT']);
+
+export function setupOf(signal: string): ShadowSetup | null {
+  if (signal === 'BREAKOUT' || signal === 'BREAKDOWN') return 'CPR';
+  if (signal === 'ORB_LONG' || signal === 'ORB_SHORT') return 'ORB';
+  return null;
+}
 
 export function directionOf(signal: string): ShadowDirection | null {
   if (LONG_SIGNALS.has(signal)) return 'LONG';
@@ -43,7 +61,7 @@ export interface ParseResult {
   badLines: number;
 }
 
-/** Keeps the EARLIEST event per symbol + date + direction + version. */
+/** Keeps the EARLIEST event per symbol + date + signal + version (CPR and ORB never merge). */
 export function parsePaceShadowLines(text: string): ParseResult {
   const best = new Map<string, ShadowVersionEvent>();
   let legacyLines = 0;
@@ -74,6 +92,9 @@ export function parsePaceShadowLines(text: string): ParseResult {
     const raw = num(o.raw);
     const pace = num(o.pace);
     const paceV2 = num(o.paceV2);
+    const orHigh = num(o.orHigh);
+    const orLow = num(o.orLow);
+    const schema = num(o.schema) ?? 1;
     if (!gained || !symbol || !date || minuteOfDay === null || ltp === null || ltp <= 0 || tc === null || bc === null) {
       badLines++;
       continue;
@@ -85,12 +106,16 @@ export function parsePaceShadowLines(text: string): ParseResult {
     const push = (signals: string[], version: CurveVersion, paceValue: number | null) => {
       for (const sig of signals) {
         const direction = directionOf(sig);
-        if (!direction) continue;
-        const key = `${symbol}|${date}|${direction}|${version}`;
+        const setup = setupOf(sig);
+        if (!direction || !setup) continue;
+        const level =
+          setup === 'CPR' ? (direction === 'LONG' ? tc : bc) : direction === 'LONG' ? orHigh : orLow;
+        const key = `${symbol}|${date}|${sig}|${version}`;
         const prev = best.get(key);
         if (!prev || minuteOfDay < prev.minuteOfDay) {
           best.set(key, {
-            symbol, date, direction, version, minuteOfDay, ltp, tc, bc,
+            symbol, date, direction, signal: sig as ShadowSignal, setup, level, schema,
+            version, minuteOfDay, ltp, tc, bc,
             raw: raw ?? NaN,
             pace: paceValue ?? NaN,
           });
@@ -107,18 +132,21 @@ export interface ScoredShadowEvent extends ShadowVersionEvent {
   cohort: Cohort;
   /** Signed return from the event's ltp to the day's close, percent (positive = in the signal's favour). */
   retPct: number;
-  /** True when the close finished back inside/against the breakout level (LONG: close <= tc; SHORT: close >= bc). */
-  falseBreak: boolean;
+  /**
+   * True when the close finished back at/through the level the signal broke (LONG: close <= level;
+   * SHORT: close >= level). CPR uses TC/BC, ORB uses OR high/low. null when the level is unknown.
+   */
+  falseBreak: boolean | null;
 }
 
-/** Scores events against the day's official close and assigns each symbol-day-direction to a cohort. */
+/** Scores events against the day's official close and assigns each symbol-day-signal to a cohort. */
 export function scoreShadowEvents(
   events: ShadowVersionEvent[],
   closeFor: (symbol: string, date: string) => number | undefined
 ): ScoredShadowEvent[] {
   const groups = new Map<string, { v1?: ShadowVersionEvent; v2?: ShadowVersionEvent }>();
   for (const e of events) {
-    const k = `${e.symbol}|${e.date}|${e.direction}`;
+    const k = `${e.symbol}|${e.date}|${e.signal}`;
     const g = groups.get(k) ?? {};
     g[e.version] = e;
     groups.set(k, g);
@@ -135,7 +163,7 @@ export function scoreShadowEvents(
         ...e,
         cohort,
         retPct: ((sign * (close - e.ltp)) / e.ltp) * 100,
-        falseBreak: e.direction === 'LONG' ? close <= e.tc : close >= e.bc,
+        falseBreak: e.level === null ? null : e.direction === 'LONG' ? close <= e.level : close >= e.level,
       });
     }
   }
@@ -143,13 +171,17 @@ export function scoreShadowEvents(
 }
 
 export interface CohortRow {
+  setup: ShadowSetup;
   cohort: Cohort;
   version: CurveVersion;
   n: number;
   meanRetPct: number | null;
   medianRetPct: number | null;
   winRate: number | null;
+  /** Over events with a known level only (see falseBreakN). */
   falseBreakRate: number | null;
+  /** Events the false-break rate is computed over (ORB schema-1 events have no level). */
+  falseBreakN: number;
   meanMinute: number | null;
 }
 
@@ -159,7 +191,7 @@ function median(xs: number[]): number {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
-/** Rows: both/v1, both/v2, v1_only/v1, v2_only/v2. */
+/** Rows per setup (CPR, then ORB): both/v1, both/v2, v1_only/v1, v2_only/v2. CPR and ORB are never pooled. */
 export function summarizeCohorts(scored: ScoredShadowEvent[]): CohortRow[] {
   const spec: Array<[Cohort, CurveVersion]> = [
     ['both', 'v1'],
@@ -167,21 +199,29 @@ export function summarizeCohorts(scored: ScoredShadowEvent[]): CohortRow[] {
     ['v1_only', 'v1'],
     ['v2_only', 'v2'],
   ];
-  return spec.map(([cohort, version]) => {
-    const xs = scored.filter((e) => e.cohort === cohort && e.version === version);
-    if (xs.length === 0) {
-      return { cohort, version, n: 0, meanRetPct: null, medianRetPct: null, winRate: null, falseBreakRate: null, meanMinute: null };
+  const rows: CohortRow[] = [];
+  for (const setup of ['CPR', 'ORB'] as const) {
+    for (const [cohort, version] of spec) {
+      const xs = scored.filter((e) => e.setup === setup && e.cohort === cohort && e.version === version);
+      if (xs.length === 0) {
+        rows.push({ setup, cohort, version, n: 0, meanRetPct: null, medianRetPct: null, winRate: null, falseBreakRate: null, falseBreakN: 0, meanMinute: null });
+        continue;
+      }
+      const rets = xs.map((e) => e.retPct);
+      const known = xs.filter((e) => e.falseBreak !== null);
+      rows.push({
+        setup,
+        cohort,
+        version,
+        n: xs.length,
+        meanRetPct: rets.reduce((a, b) => a + b, 0) / rets.length,
+        medianRetPct: median(rets),
+        winRate: rets.filter((r) => r > 0).length / rets.length,
+        falseBreakRate: known.length > 0 ? known.filter((e) => e.falseBreak).length / known.length : null,
+        falseBreakN: known.length,
+        meanMinute: xs.reduce((a, e) => a + e.minuteOfDay, 0) / xs.length,
+      });
     }
-    const rets = xs.map((e) => e.retPct);
-    return {
-      cohort,
-      version,
-      n: xs.length,
-      meanRetPct: rets.reduce((a, b) => a + b, 0) / rets.length,
-      medianRetPct: median(rets),
-      winRate: rets.filter((r) => r > 0).length / rets.length,
-      falseBreakRate: xs.filter((e) => e.falseBreak).length / xs.length,
-      meanMinute: xs.reduce((a, e) => a + e.minuteOfDay, 0) / xs.length,
-    };
-  });
+  }
+  return rows;
 }
