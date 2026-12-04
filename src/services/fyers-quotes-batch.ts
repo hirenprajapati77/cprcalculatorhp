@@ -167,7 +167,7 @@ export function isStaleSessionQuote(
 ): boolean {
   if (!quote.tradeDate) return false;
   if (!ist.isTradingDay) return false;
-  if (ist.totalMinutes < SESSION_OPEN_MIN || ist.totalMinutes > SESSION_CLOSE_MIN) return false;
+  if (ist.totalMinutes < SESSION_OPEN_MIN || ist.totalMinutes >= SESSION_CLOSE_MIN) return false;
   return quote.tradeDate < ist.dateString;
 }
 
