@@ -19,6 +19,9 @@
     "security:check": "npm audit --omit=dev --omit=optional --audit-level=high",
     "smoke": "tsx scripts/smoke-verify.ts"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
     "@prisma/client": "^6.19.3",

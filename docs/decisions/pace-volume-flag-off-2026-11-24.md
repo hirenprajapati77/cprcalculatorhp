@@ -58,3 +58,18 @@ bucket start + 5 min), used ONLY by `[PaceShadow]`, which now logs both versions
   raw >= 1.5 x F(t) (about 0.19 at 09:35), so a floor of the previous size (0.08) would never bind. The remaining
   early-session uncertainty is the spread across stocks (p25-p75 about 0.08-0.16 at 09:30), which a floor cannot fix.
 - Re-enabling still requires the criteria in section 5; v2 knots must be regenerated from the full query-4 output.
+
+## 8. Addendum 2026-12-04: Shadow follows the scanner path; CPR and ORB scored separately
+An external review found two defects in the shadow evidence, both fixed:
+- **CPR/ORB conflation.** The analyzer mapped `BREAKOUT` and `ORB_LONG` to the same `LONG` event (earliest wins)
+  and scored ORB false breaks against CPR TC/BC. Events are now keyed by signal, ORB is scored against the opening-range
+  high/low, and the report has separate CPR and ORB rows.
+- **First-pass only.** `[PaceShadow]` was logged by `SignalService` (no hold, no reclaim) and compared with first-pass
+  live signals. `ScannerService` then adds breakouts through the hold/reclaim path. The line is now logged by
+  `ScannerService` after that pass, simulating both passes and comparing with the final live signals. BTST jobs,
+  backtests and index discovery, which also call `getSignals`, no longer emit shadow lines.
+
+Lines now carry `schema: 2`, `orHigh`/`orLow` and `holdMinutes`. Lines before this change are schema 1: their counts
+include breakouts the scanner would have added anyway and miss hold-path ones, and their ORB false-break rate is
+unknown (no opening range was logged). For criterion 3 in section 5, use schema-2 lines only, so the 10-session
+clock effectively restarts from the deploy of this change.

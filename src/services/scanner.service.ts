@@ -23,6 +23,10 @@ import { isVpaEnabled, isVpaLiveConfidenceEnabled } from '@/config/vpa.config';
 import type { VpaDirection } from '@/services/vpa';
 import type { EventRiskResult } from './overnight/event.service';
 import { applyBreakoutSignals, BREAKOUT_CONFIRM } from '@/lib/breakout-confirm';
+import { buildPaceShadowPayload, createShadowLogThrottle } from '@/lib/pace-shadow';
+
+/** One "[PaceShadow]" line per symbol + signal (+ curve version) per 15 minutes. */
+const paceShadowThrottle = createShadowLogThrottle(15);
 
 export interface ScannerSignalResult extends MarketStockData {
   pivot: number;
@@ -474,6 +478,19 @@ export class ScannerService {
         holdMinutes: holdForBreakout,
         allowSessionReclaim: true,
       });
+
+      // Pace shadow (observability only): compare against the FINAL live signals and simulate
+      // the same two passes, so a breakout the hold/reclaim path adds anyway is not counted as
+      // "gained" and one pace would add via that path is not missed. Never alters signals.
+      if (signalData.paceShadow) {
+        const payload = buildPaceShadowPayload(
+          signalData.paceShadow,
+          signals,
+          { holdMinutes: holdForBreakout, allowSessionReclaim: true },
+          paceShadowThrottle
+        );
+        if (payload) console.info('[PaceShadow] ' + JSON.stringify(payload));
+      }
     }
 
     // 3. Trade Setup V3 — Entry, SL, Target, RR (bias/entry/sl/target/rr)
