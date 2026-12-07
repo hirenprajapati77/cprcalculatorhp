@@ -96,3 +96,17 @@ test('one alert per breakout episode (hadBreakout); a new episode needs the sign
   const sent = replaySymbol('TEST', days, daily, { gate: 'TIME_OF_DAY', entry: 'REALISTIC' }).filter((e) => !e.suppressed);
   assert.equal(sent.length, 1, 'the breakout persists all day → exactly one sent alert');
 });
+
+test('exit models: BASE reproduces netPct on every filled event', () => {
+  for (const cfg of [
+    { gate: 'TIME_OF_DAY', entry: 'REALISTIC' },
+    { gate: 'TIME_OF_DAY', entry: 'MARKET_AT_LEVEL_STOPS' },
+  ] as const) {
+    const filled = replaySymbol('TEST', days, daily, cfg).filter((e) => e.filled);
+    assert.ok(filled.length > 0);
+    for (const e of filled) {
+      assert.ok(e.exitNetPct, 'exit variants present');
+      assert.ok(Math.abs(e.exitNetPct!.BASE - e.netPct!) < 1e-9, `${e.exitNetPct!.BASE} vs ${e.netPct}`);
+    }
+  }
+});

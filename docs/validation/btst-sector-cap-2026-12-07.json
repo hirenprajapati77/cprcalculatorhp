@@ -1,0 +1,968 @@
+{
+ "generatedAt": "2026-12-07T15:37:00.669Z",
+ "base": "live policy 2026-12-07: BTST only, EMA20 regime rule, READY >= 85/130, top 5 per night",
+ "costPerTradePct": 0.116,
+ "nightReturn": "equal capital over 5 slots; an empty slot earns 0",
+ "periods": {
+  "2016-2023 (pre-audit)": {
+   "UNCAPPED (live)": {
+    "exitNextOpen": {
+     "trades": 6368,
+     "nights": 1286,
+     "winRate": 60.192,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.162,
+      0.218
+     ],
+     "nightMeanPct": 0.189,
+     "nightSdPct": 0.66,
+     "nightSharpeLike": 0.286,
+     "worstNightPct": -7.627,
+     "p5NightPct": -0.719,
+     "nightsBelowMinus1Pct": 29,
+     "sumNetPct": 242.411,
+     "avgSectorsPerNight": 3.929
+    },
+    "exitNextClose": {
+     "trades": 6368,
+     "nights": 1286,
+     "winRate": 47.535,
+     "meanNetPct": 0.099,
+     "meanNet95CI": [
+      0.039,
+      0.162
+     ],
+     "nightMeanPct": 0.098,
+     "nightSdPct": 1.326,
+     "nightSharpeLike": 0.074,
+     "worstNightPct": -8.713,
+     "p5NightPct": -1.88,
+     "nightsBelowMinus1Pct": 207,
+     "sumNetPct": 126.225,
+     "avgSectorsPerNight": 3.929
+    }
+   },
+   "CAP3_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 6368,
+     "nights": 1286,
+     "winRate": 60.176,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.162,
+      0.218
+     ],
+     "nightMeanPct": 0.188,
+     "nightSdPct": 0.66,
+     "nightSharpeLike": 0.286,
+     "worstNightPct": -7.627,
+     "p5NightPct": -0.694,
+     "nightsBelowMinus1Pct": 29,
+     "sumNetPct": 242.295,
+     "avgSectorsPerNight": 3.939
+    },
+    "exitNextClose": {
+     "trades": 6368,
+     "nights": 1286,
+     "winRate": 47.456,
+     "meanNetPct": 0.096,
+     "meanNet95CI": [
+      0.036,
+      0.158
+     ],
+     "nightMeanPct": 0.095,
+     "nightSdPct": 1.315,
+     "nightSharpeLike": 0.072,
+     "worstNightPct": -8.713,
+     "p5NightPct": -1.88,
+     "nightsBelowMinus1Pct": 206,
+     "sumNetPct": 121.897,
+     "avgSectorsPerNight": 3.939
+    }
+   },
+   "CAP2_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 6362,
+     "nights": 1286,
+     "winRate": 60.091,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.161,
+      0.217
+     ],
+     "nightMeanPct": 0.188,
+     "nightSdPct": 0.656,
+     "nightSharpeLike": 0.286,
+     "worstNightPct": -7.627,
+     "p5NightPct": -0.691,
+     "nightsBelowMinus1Pct": 28,
+     "sumNetPct": 241.18,
+     "avgSectorsPerNight": 4.051
+    },
+    "exitNextClose": {
+     "trades": 6362,
+     "nights": 1286,
+     "winRate": 47.265,
+     "meanNetPct": 0.097,
+     "meanNet95CI": [
+      0.036,
+      0.157
+     ],
+     "nightMeanPct": 0.096,
+     "nightSdPct": 1.305,
+     "nightSharpeLike": 0.074,
+     "worstNightPct": -7.81,
+     "p5NightPct": -1.876,
+     "nightsBelowMinus1Pct": 203,
+     "sumNetPct": 123.504,
+     "avgSectorsPerNight": 4.051
+    }
+   },
+   "CAP1_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 6278,
+     "nights": 1286,
+     "winRate": 59.637,
+     "meanNetPct": 0.185,
+     "meanNet95CI": [
+      0.155,
+      0.213
+     ],
+     "nightMeanPct": 0.18,
+     "nightSdPct": 0.658,
+     "nightSharpeLike": 0.274,
+     "worstNightPct": -7.627,
+     "p5NightPct": -0.666,
+     "nightsBelowMinus1Pct": 32,
+     "sumNetPct": 232.12,
+     "avgSectorsPerNight": 4.882
+    },
+    "exitNextClose": {
+     "trades": 6278,
+     "nights": 1286,
+     "winRate": 46.671,
+     "meanNetPct": 0.085,
+     "meanNet95CI": [
+      0.025,
+      0.145
+     ],
+     "nightMeanPct": 0.083,
+     "nightSdPct": 1.276,
+     "nightSharpeLike": 0.065,
+     "worstNightPct": -6.968,
+     "p5NightPct": -1.833,
+     "nightsBelowMinus1Pct": 201,
+     "sumNetPct": 106.558,
+     "avgSectorsPerNight": 4.882
+    }
+   },
+   "CAP2_DROP": {
+    "exitNextOpen": {
+     "trades": 6169,
+     "nights": 1286,
+     "winRate": 60.302,
+     "meanNetPct": 0.192,
+     "meanNet95CI": [
+      0.162,
+      0.219
+     ],
+     "nightMeanPct": 0.184,
+     "nightSdPct": 0.644,
+     "nightSharpeLike": 0.286,
+     "worstNightPct": -7.627,
+     "p5NightPct": -0.653,
+     "nightsBelowMinus1Pct": 27,
+     "sumNetPct": 236.48,
+     "avgSectorsPerNight": 3.929
+    },
+    "exitNextClose": {
+     "trades": 6169,
+     "nights": 1286,
+     "winRate": 47.204,
+     "meanNetPct": 0.09,
+     "meanNet95CI": [
+      0.025,
+      0.153
+     ],
+     "nightMeanPct": 0.086,
+     "nightSdPct": 1.279,
+     "nightSharpeLike": 0.067,
+     "worstNightPct": -6.968,
+     "p5NightPct": -1.876,
+     "nightsBelowMinus1Pct": 201,
+     "sumNetPct": 110.532,
+     "avgSectorsPerNight": 3.929
+    }
+   }
+  },
+  "2024-2025": {
+   "UNCAPPED (live)": {
+    "exitNextOpen": {
+     "trades": 1523,
+     "nights": 310,
+     "winRate": 59.619,
+     "meanNetPct": 0.193,
+     "meanNet95CI": [
+      0.141,
+      0.242
+     ],
+     "nightMeanPct": 0.189,
+     "nightSdPct": 0.568,
+     "nightSharpeLike": 0.334,
+     "worstNightPct": -3.215,
+     "p5NightPct": -0.73,
+     "nightsBelowMinus1Pct": 11,
+     "sumNetPct": 58.711,
+     "avgSectorsPerNight": 3.845
+    },
+    "exitNextClose": {
+     "trades": 1523,
+     "nights": 310,
+     "winRate": 44.78,
+     "meanNetPct": -0.036,
+     "meanNet95CI": [
+      -0.163,
+      0.09
+     ],
+     "nightMeanPct": -0.035,
+     "nightSdPct": 1.636,
+     "nightSharpeLike": -0.021,
+     "worstNightPct": -17.62,
+     "p5NightPct": -2.077,
+     "nightsBelowMinus1Pct": 47,
+     "sumNetPct": -10.9,
+     "avgSectorsPerNight": 3.845
+    }
+   },
+   "CAP3_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 1523,
+     "nights": 310,
+     "winRate": 59.685,
+     "meanNetPct": 0.193,
+     "meanNet95CI": [
+      0.141,
+      0.242
+     ],
+     "nightMeanPct": 0.189,
+     "nightSdPct": 0.568,
+     "nightSharpeLike": 0.333,
+     "worstNightPct": -3.215,
+     "p5NightPct": -0.73,
+     "nightsBelowMinus1Pct": 11,
+     "sumNetPct": 58.661,
+     "avgSectorsPerNight": 3.865
+    },
+    "exitNextClose": {
+     "trades": 1523,
+     "nights": 310,
+     "winRate": 44.78,
+     "meanNetPct": -0.037,
+     "meanNet95CI": [
+      -0.163,
+      0.089
+     ],
+     "nightMeanPct": -0.037,
+     "nightSdPct": 1.636,
+     "nightSharpeLike": -0.022,
+     "worstNightPct": -17.62,
+     "p5NightPct": -2.077,
+     "nightsBelowMinus1Pct": 48,
+     "sumNetPct": -11.382,
+     "avgSectorsPerNight": 3.865
+    }
+   },
+   "CAP2_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 1521,
+     "nights": 310,
+     "winRate": 59.763,
+     "meanNetPct": 0.186,
+     "meanNet95CI": [
+      0.134,
+      0.237
+     ],
+     "nightMeanPct": 0.183,
+     "nightSdPct": 0.564,
+     "nightSharpeLike": 0.324,
+     "worstNightPct": -3.215,
+     "p5NightPct": -0.73,
+     "nightsBelowMinus1Pct": 11,
+     "sumNetPct": 56.658,
+     "avgSectorsPerNight": 4.016
+    },
+    "exitNextClose": {
+     "trades": 1521,
+     "nights": 310,
+     "winRate": 45.365,
+     "meanNetPct": -0.036,
+     "meanNet95CI": [
+      -0.175,
+      0.089
+     ],
+     "nightMeanPct": -0.036,
+     "nightSdPct": 1.624,
+     "nightSharpeLike": -0.022,
+     "worstNightPct": -17.62,
+     "p5NightPct": -2.077,
+     "nightsBelowMinus1Pct": 47,
+     "sumNetPct": -11.096,
+     "avgSectorsPerNight": 4.016
+    }
+   },
+   "CAP1_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 1498,
+     "nights": 310,
+     "winRate": 59.546,
+     "meanNetPct": 0.187,
+     "meanNet95CI": [
+      0.14,
+      0.237
+     ],
+     "nightMeanPct": 0.181,
+     "nightSdPct": 0.558,
+     "nightSharpeLike": 0.324,
+     "worstNightPct": -3.292,
+     "p5NightPct": -0.685,
+     "nightsBelowMinus1Pct": 6,
+     "sumNetPct": 56.08,
+     "avgSectorsPerNight": 4.832
+    },
+    "exitNextClose": {
+     "trades": 1498,
+     "nights": 310,
+     "winRate": 44.793,
+     "meanNetPct": -0.048,
+     "meanNet95CI": [
+      -0.172,
+      0.075
+     ],
+     "nightMeanPct": -0.046,
+     "nightSdPct": 1.517,
+     "nightSharpeLike": -0.03,
+     "worstNightPct": -15.282,
+     "p5NightPct": -2.021,
+     "nightsBelowMinus1Pct": 46,
+     "sumNetPct": -14.329,
+     "avgSectorsPerNight": 4.832
+    }
+   },
+   "CAP2_DROP": {
+    "exitNextOpen": {
+     "trades": 1457,
+     "nights": 310,
+     "winRate": 59.3,
+     "meanNetPct": 0.185,
+     "meanNet95CI": [
+      0.133,
+      0.236
+     ],
+     "nightMeanPct": 0.174,
+     "nightSdPct": 0.563,
+     "nightSharpeLike": 0.31,
+     "worstNightPct": -3.215,
+     "p5NightPct": -0.719,
+     "nightsBelowMinus1Pct": 11,
+     "sumNetPct": 54.053,
+     "avgSectorsPerNight": 3.845
+    },
+    "exitNextClose": {
+     "trades": 1457,
+     "nights": 310,
+     "winRate": 44.818,
+     "meanNetPct": -0.046,
+     "meanNet95CI": [
+      -0.182,
+      0.09
+     ],
+     "nightMeanPct": -0.044,
+     "nightSdPct": 1.62,
+     "nightSharpeLike": -0.027,
+     "worstNightPct": -17.62,
+     "p5NightPct": -1.954,
+     "nightsBelowMinus1Pct": 46,
+     "sumNetPct": -13.541,
+     "avgSectorsPerNight": 3.845
+    }
+   }
+  },
+  "2026 to 13 Nov (audited)": {
+   "UNCAPPED (live)": {
+    "exitNextOpen": {
+     "trades": 463,
+     "nights": 93,
+     "winRate": 49.028,
+     "meanNetPct": 0.069,
+     "meanNet95CI": [
+      -0.007,
+      0.138
+     ],
+     "nightMeanPct": 0.068,
+     "nightSdPct": 0.562,
+     "nightSharpeLike": 0.121,
+     "worstNightPct": -2.677,
+     "p5NightPct": -0.753,
+     "nightsBelowMinus1Pct": 3,
+     "sumNetPct": 6.352,
+     "avgSectorsPerNight": 3.86
+    },
+    "exitNextClose": {
+     "trades": 463,
+     "nights": 93,
+     "winRate": 46.652,
+     "meanNetPct": 0.156,
+     "meanNet95CI": [
+      -0.06,
+      0.381
+     ],
+     "nightMeanPct": 0.155,
+     "nightSdPct": 1.371,
+     "nightSharpeLike": 0.113,
+     "worstNightPct": -3.345,
+     "p5NightPct": -2.123,
+     "nightsBelowMinus1Pct": 15,
+     "sumNetPct": 14.434,
+     "avgSectorsPerNight": 3.86
+    }
+   },
+   "CAP3_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 463,
+     "nights": 93,
+     "winRate": 48.812,
+     "meanNetPct": 0.067,
+     "meanNet95CI": [
+      -0.008,
+      0.137
+     ],
+     "nightMeanPct": 0.067,
+     "nightSdPct": 0.562,
+     "nightSharpeLike": 0.118,
+     "worstNightPct": -2.677,
+     "p5NightPct": -0.753,
+     "nightsBelowMinus1Pct": 3,
+     "sumNetPct": 6.185,
+     "avgSectorsPerNight": 3.882
+    },
+    "exitNextClose": {
+     "trades": 463,
+     "nights": 93,
+     "winRate": 46.652,
+     "meanNetPct": 0.153,
+     "meanNet95CI": [
+      -0.063,
+      0.379
+     ],
+     "nightMeanPct": 0.153,
+     "nightSdPct": 1.373,
+     "nightSharpeLike": 0.111,
+     "worstNightPct": -3.345,
+     "p5NightPct": -2.123,
+     "nightsBelowMinus1Pct": 16,
+     "sumNetPct": 14.208,
+     "avgSectorsPerNight": 3.882
+    }
+   },
+   "CAP2_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 463,
+     "nights": 93,
+     "winRate": 48.596,
+     "meanNetPct": 0.067,
+     "meanNet95CI": [
+      -0.008,
+      0.137
+     ],
+     "nightMeanPct": 0.066,
+     "nightSdPct": 0.561,
+     "nightSharpeLike": 0.118,
+     "worstNightPct": -2.677,
+     "p5NightPct": -0.753,
+     "nightsBelowMinus1Pct": 3,
+     "sumNetPct": 6.159,
+     "avgSectorsPerNight": 4
+    },
+    "exitNextClose": {
+     "trades": 463,
+     "nights": 93,
+     "winRate": 46.004,
+     "meanNetPct": 0.148,
+     "meanNet95CI": [
+      -0.073,
+      0.376
+     ],
+     "nightMeanPct": 0.147,
+     "nightSdPct": 1.36,
+     "nightSharpeLike": 0.108,
+     "worstNightPct": -3.345,
+     "p5NightPct": -2.123,
+     "nightsBelowMinus1Pct": 16,
+     "sumNetPct": 13.687,
+     "avgSectorsPerNight": 4
+    }
+   },
+   "CAP1_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 460,
+     "nights": 93,
+     "winRate": 50.217,
+     "meanNetPct": 0.069,
+     "meanNet95CI": [
+      -0.018,
+      0.145
+     ],
+     "nightMeanPct": 0.068,
+     "nightSdPct": 0.589,
+     "nightSharpeLike": 0.116,
+     "worstNightPct": -2.674,
+     "p5NightPct": -0.97,
+     "nightsBelowMinus1Pct": 4,
+     "sumNetPct": 6.334,
+     "avgSectorsPerNight": 4.946
+    },
+    "exitNextClose": {
+     "trades": 460,
+     "nights": 93,
+     "winRate": 48.696,
+     "meanNetPct": 0.196,
+     "meanNet95CI": [
+      -0.022,
+      0.413
+     ],
+     "nightMeanPct": 0.194,
+     "nightSdPct": 1.308,
+     "nightSharpeLike": 0.149,
+     "worstNightPct": -2.943,
+     "p5NightPct": -2.023,
+     "nightsBelowMinus1Pct": 14,
+     "sumNetPct": 18.075,
+     "avgSectorsPerNight": 4.946
+    }
+   },
+   "CAP2_DROP": {
+    "exitNextOpen": {
+     "trades": 447,
+     "nights": 93,
+     "winRate": 49.441,
+     "meanNetPct": 0.073,
+     "meanNet95CI": [
+      -0.01,
+      0.147
+     ],
+     "nightMeanPct": 0.07,
+     "nightSdPct": 0.556,
+     "nightSharpeLike": 0.126,
+     "worstNightPct": -2.677,
+     "p5NightPct": -0.753,
+     "nightsBelowMinus1Pct": 3,
+     "sumNetPct": 6.5,
+     "avgSectorsPerNight": 3.86
+    },
+    "exitNextClose": {
+     "trades": 447,
+     "nights": 93,
+     "winRate": 45.638,
+     "meanNetPct": 0.134,
+     "meanNet95CI": [
+      -0.095,
+      0.364
+     ],
+     "nightMeanPct": 0.129,
+     "nightSdPct": 1.352,
+     "nightSharpeLike": 0.095,
+     "worstNightPct": -3.345,
+     "p5NightPct": -2.123,
+     "nightsBelowMinus1Pct": 16,
+     "sumNetPct": 11.984,
+     "avgSectorsPerNight": 3.86
+    }
+   }
+  },
+  "14 Nov-4 Dec 2026 (unseen)": {
+   "UNCAPPED (live)": {
+    "exitNextOpen": {
+     "trades": 65,
+     "nights": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.008,
+      0.313
+     ],
+     "nightMeanPct": 0.15,
+     "nightSdPct": 0.508,
+     "nightSharpeLike": 0.296,
+     "worstNightPct": -0.427,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 0,
+     "sumNetPct": 1.954,
+     "avgSectorsPerNight": 4
+    },
+    "exitNextClose": {
+     "trades": 65,
+     "nights": 13,
+     "winRate": 44.615,
+     "meanNetPct": 0.306,
+     "meanNet95CI": [
+      -0.265,
+      0.96
+     ],
+     "nightMeanPct": 0.306,
+     "nightSdPct": 1.458,
+     "nightSharpeLike": 0.21,
+     "worstNightPct": -1.401,
+     "p5NightPct": -1.401,
+     "nightsBelowMinus1Pct": 2,
+     "sumNetPct": 3.984,
+     "avgSectorsPerNight": 4
+    }
+   },
+   "CAP3_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 65,
+     "nights": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.008,
+      0.313
+     ],
+     "nightMeanPct": 0.15,
+     "nightSdPct": 0.508,
+     "nightSharpeLike": 0.296,
+     "worstNightPct": -0.427,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 0,
+     "sumNetPct": 1.954,
+     "avgSectorsPerNight": 4
+    },
+    "exitNextClose": {
+     "trades": 65,
+     "nights": 13,
+     "winRate": 44.615,
+     "meanNetPct": 0.306,
+     "meanNet95CI": [
+      -0.265,
+      0.96
+     ],
+     "nightMeanPct": 0.306,
+     "nightSdPct": 1.458,
+     "nightSharpeLike": 0.21,
+     "worstNightPct": -1.401,
+     "p5NightPct": -1.401,
+     "nightsBelowMinus1Pct": 2,
+     "sumNetPct": 3.984,
+     "avgSectorsPerNight": 4
+    }
+   },
+   "CAP2_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 65,
+     "nights": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.154,
+     "meanNet95CI": [
+      -0.001,
+      0.318
+     ],
+     "nightMeanPct": 0.154,
+     "nightSdPct": 0.507,
+     "nightSharpeLike": 0.303,
+     "worstNightPct": -0.427,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 0,
+     "sumNetPct": 1.999,
+     "avgSectorsPerNight": 4.154
+    },
+    "exitNextClose": {
+     "trades": 65,
+     "nights": 13,
+     "winRate": 44.615,
+     "meanNetPct": 0.313,
+     "meanNet95CI": [
+      -0.257,
+      0.959
+     ],
+     "nightMeanPct": 0.313,
+     "nightSdPct": 1.449,
+     "nightSharpeLike": 0.216,
+     "worstNightPct": -1.222,
+     "p5NightPct": -1.222,
+     "nightsBelowMinus1Pct": 2,
+     "sumNetPct": 4.072,
+     "avgSectorsPerNight": 4.154
+    }
+   },
+   "CAP1_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 63,
+     "nights": 13,
+     "winRate": 42.857,
+     "meanNetPct": 0.149,
+     "meanNet95CI": [
+      -0.082,
+      0.421
+     ],
+     "nightMeanPct": 0.145,
+     "nightSdPct": 0.565,
+     "nightSharpeLike": 0.256,
+     "worstNightPct": -0.427,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 0,
+     "sumNetPct": 1.88,
+     "avgSectorsPerNight": 4.846
+    },
+    "exitNextClose": {
+     "trades": 63,
+     "nights": 13,
+     "winRate": 46.032,
+     "meanNetPct": 0.094,
+     "meanNet95CI": [
+      -0.5,
+      0.689
+     ],
+     "nightMeanPct": 0.091,
+     "nightSdPct": 1.676,
+     "nightSharpeLike": 0.054,
+     "worstNightPct": -1.893,
+     "p5NightPct": -1.893,
+     "nightsBelowMinus1Pct": 3,
+     "sumNetPct": 1.186,
+     "avgSectorsPerNight": 4.846
+    }
+   },
+   "CAP2_DROP": {
+    "exitNextOpen": {
+     "trades": 63,
+     "nights": 13,
+     "winRate": 49.206,
+     "meanNetPct": 0.167,
+     "meanNet95CI": [
+      0.009,
+      0.333
+     ],
+     "nightMeanPct": 0.162,
+     "nightSdPct": 0.502,
+     "nightSharpeLike": 0.323,
+     "worstNightPct": -0.427,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 0,
+     "sumNetPct": 2.108,
+     "avgSectorsPerNight": 4
+    },
+    "exitNextClose": {
+     "trades": 63,
+     "nights": 13,
+     "winRate": 46.032,
+     "meanNetPct": 0.341,
+     "meanNet95CI": [
+      -0.267,
+      0.949
+     ],
+     "nightMeanPct": 0.33,
+     "nightSdPct": 1.43,
+     "nightSharpeLike": 0.231,
+     "worstNightPct": -1.135,
+     "p5NightPct": -1.135,
+     "nightsBelowMinus1Pct": 2,
+     "sumNetPct": 4.296,
+     "avgSectorsPerNight": 4
+    }
+   }
+  },
+  "60-day window 8 Sep-4 Dec 2026": {
+   "UNCAPPED (live)": {
+    "exitNextOpen": {
+     "trades": 135,
+     "nights": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.175,
+     "meanNet95CI": [
+      0.052,
+      0.304
+     ],
+     "nightMeanPct": 0.175,
+     "nightSdPct": 0.585,
+     "nightSharpeLike": 0.3,
+     "worstNightPct": -1.271,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 1,
+     "sumNetPct": 4.732,
+     "avgSectorsPerNight": 3.815
+    },
+    "exitNextClose": {
+     "trades": 135,
+     "nights": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.455,
+     "meanNet95CI": [
+      0.059,
+      0.86
+     ],
+     "nightMeanPct": 0.455,
+     "nightSdPct": 1.363,
+     "nightSharpeLike": 0.334,
+     "worstNightPct": -1.983,
+     "p5NightPct": -1.401,
+     "nightsBelowMinus1Pct": 3,
+     "sumNetPct": 12.277,
+     "avgSectorsPerNight": 3.815
+    }
+   },
+   "CAP3_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 135,
+     "nights": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.174,
+     "meanNet95CI": [
+      0.05,
+      0.302
+     ],
+     "nightMeanPct": 0.174,
+     "nightSdPct": 0.586,
+     "nightSharpeLike": 0.296,
+     "worstNightPct": -1.271,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 1,
+     "sumNetPct": 4.686,
+     "avgSectorsPerNight": 3.852
+    },
+    "exitNextClose": {
+     "trades": 135,
+     "nights": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.448,
+     "meanNet95CI": [
+      0.049,
+      0.854
+     ],
+     "nightMeanPct": 0.448,
+     "nightSdPct": 1.37,
+     "nightSharpeLike": 0.327,
+     "worstNightPct": -1.983,
+     "p5NightPct": -1.401,
+     "nightsBelowMinus1Pct": 4,
+     "sumNetPct": 12.098,
+     "avgSectorsPerNight": 3.852
+    }
+   },
+   "CAP2_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 135,
+     "nights": 27,
+     "winRate": 51.111,
+     "meanNetPct": 0.166,
+     "meanNet95CI": [
+      0.04,
+      0.295
+     ],
+     "nightMeanPct": 0.166,
+     "nightSdPct": 0.591,
+     "nightSharpeLike": 0.282,
+     "worstNightPct": -1.271,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 1,
+     "sumNetPct": 4.493,
+     "avgSectorsPerNight": 4.074
+    },
+    "exitNextClose": {
+     "trades": 135,
+     "nights": 27,
+     "winRate": 50.37,
+     "meanNetPct": 0.434,
+     "meanNet95CI": [
+      0.033,
+      0.841
+     ],
+     "nightMeanPct": 0.434,
+     "nightSdPct": 1.374,
+     "nightSharpeLike": 0.316,
+     "worstNightPct": -1.983,
+     "p5NightPct": -1.222,
+     "nightsBelowMinus1Pct": 4,
+     "sumNetPct": 11.726,
+     "avgSectorsPerNight": 4.074
+    }
+   },
+   "CAP1_BACKFILL": {
+    "exitNextOpen": {
+     "trades": 133,
+     "nights": 27,
+     "winRate": 48.12,
+     "meanNetPct": 0.174,
+     "meanNet95CI": [
+      0.021,
+      0.347
+     ],
+     "nightMeanPct": 0.171,
+     "nightSdPct": 0.645,
+     "nightSharpeLike": 0.265,
+     "worstNightPct": -1.271,
+     "p5NightPct": -0.498,
+     "nightsBelowMinus1Pct": 1,
+     "sumNetPct": 4.617,
+     "avgSectorsPerNight": 4.926
+    },
+    "exitNextClose": {
+     "trades": 133,
+     "nights": 27,
+     "winRate": 52.632,
+     "meanNetPct": 0.34,
+     "meanNet95CI": [
+      -0.063,
+      0.756
+     ],
+     "nightMeanPct": 0.335,
+     "nightSdPct": 1.566,
+     "nightSharpeLike": 0.214,
+     "worstNightPct": -2.103,
+     "p5NightPct": -1.893,
+     "nightsBelowMinus1Pct": 4,
+     "sumNetPct": 9.044,
+     "avgSectorsPerNight": 4.926
+    }
+   },
+   "CAP2_DROP": {
+    "exitNextOpen": {
+     "trades": 128,
+     "nights": 27,
+     "winRate": 53.125,
+     "meanNetPct": 0.182,
+     "meanNet95CI": [
+      0.051,
+      0.315
+     ],
+     "nightMeanPct": 0.173,
+     "nightSdPct": 0.578,
+     "nightSharpeLike": 0.3,
+     "worstNightPct": -1.271,
+     "p5NightPct": -0.427,
+     "nightsBelowMinus1Pct": 1,
+     "sumNetPct": 4.672,
+     "avgSectorsPerNight": 3.815
+    },
+    "exitNextClose": {
+     "trades": 128,
+     "nights": 27,
+     "winRate": 51.563,
+     "meanNetPct": 0.439,
+     "meanNet95CI": [
+      0.029,
+      0.852
+     ],
+     "nightMeanPct": 0.416,
+     "nightSdPct": 1.341,
+     "nightSharpeLike": 0.31,
+     "worstNightPct": -1.983,
+     "p5NightPct": -1.135,
+     "nightsBelowMinus1Pct": 4,
+     "sumNetPct": 11.233,
+     "avgSectorsPerNight": 3.815
+    }
+   }
+  }
+ }
+}

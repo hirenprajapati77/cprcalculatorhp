@@ -1,0 +1,1032 @@
+{
+ "generatedAt": "2026-12-07",
+ "source": "intraday replay, Yahoo 5m bars, 212 F&O, 8 Sep-7 Dec 2026; design 8 Sep-30 Oct, holdout 2 Nov-7 Dec; cost 0.12%",
+ "rows": [
+  {
+   "set": "BEFORE",
+   "period": "ALL",
+   "exit": "BASE",
+   "trades": 151,
+   "winRate": 41.722,
+   "meanNetPct": -0.036,
+   "ci95": [
+    -0.157,
+    0.084
+   ],
+   "pf": 0.882,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "BEFORE",
+   "period": "ALL",
+   "exit": "NO_TARGET",
+   "trades": 151,
+   "winRate": 41.722,
+   "meanNetPct": -0.03,
+   "ci95": [
+    -0.153,
+    0.092
+   ],
+   "pf": 0.902,
+   "pairedDiffVsBase": {
+    "mean": 0.006,
+    "ci95": [
+     -0.006,
+     0.018
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "ALL",
+   "exit": "BE_1R",
+   "trades": 151,
+   "winRate": 39.073,
+   "meanNetPct": -0.043,
+   "ci95": [
+    -0.162,
+    0.075
+   ],
+   "pf": 0.855,
+   "pairedDiffVsBase": {
+    "mean": -0.007,
+    "ci95": [
+     -0.03,
+     0.016
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "ALL",
+   "exit": "TRAIL_1R",
+   "trades": 151,
+   "winRate": 41.722,
+   "meanNetPct": -0.04,
+   "ci95": [
+    -0.158,
+    0.078
+   ],
+   "pf": 0.865,
+   "pairedDiffVsBase": {
+    "mean": -0.004,
+    "ci95": [
+     -0.033,
+     0.025
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "ALL",
+   "exit": "HALF_1R",
+   "trades": 151,
+   "winRate": 43.709,
+   "meanNetPct": -0.041,
+   "ci95": [
+    -0.156,
+    0.074
+   ],
+   "pf": 0.86,
+   "pairedDiffVsBase": {
+    "mean": -0.005,
+    "ci95": [
+     -0.034,
+     0.024
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "ALL",
+   "exit": "TIME_1330",
+   "trades": 151,
+   "winRate": 40.397,
+   "meanNetPct": -0.065,
+   "ci95": [
+    -0.177,
+    0.047
+   ],
+   "pf": 0.782,
+   "pairedDiffVsBase": {
+    "mean": -0.029,
+    "ci95": [
+     -0.066,
+     0.007
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "DESIGN",
+   "exit": "BASE",
+   "trades": 101,
+   "winRate": 38.614,
+   "meanNetPct": -0.057,
+   "ci95": [
+    -0.219,
+    0.105
+   ],
+   "pf": 0.839,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "BEFORE",
+   "period": "DESIGN",
+   "exit": "NO_TARGET",
+   "trades": 101,
+   "winRate": 38.614,
+   "meanNetPct": -0.048,
+   "ci95": [
+    -0.213,
+    0.118
+   ],
+   "pf": 0.864,
+   "pairedDiffVsBase": {
+    "mean": 0.009,
+    "ci95": [
+     -0.009,
+     0.027
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "DESIGN",
+   "exit": "BE_1R",
+   "trades": 101,
+   "winRate": 36.634,
+   "meanNetPct": -0.067,
+   "ci95": [
+    -0.226,
+    0.093
+   ],
+   "pf": 0.807,
+   "pairedDiffVsBase": {
+    "mean": -0.01,
+    "ci95": [
+     -0.042,
+     0.022
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "DESIGN",
+   "exit": "TRAIL_1R",
+   "trades": 101,
+   "winRate": 38.614,
+   "meanNetPct": -0.071,
+   "ci95": [
+    -0.229,
+    0.087
+   ],
+   "pf": 0.793,
+   "pairedDiffVsBase": {
+    "mean": -0.014,
+    "ci95": [
+     -0.053,
+     0.025
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "DESIGN",
+   "exit": "HALF_1R",
+   "trades": 101,
+   "winRate": 39.604,
+   "meanNetPct": -0.072,
+   "ci95": [
+    -0.226,
+    0.082
+   ],
+   "pf": 0.789,
+   "pairedDiffVsBase": {
+    "mean": -0.015,
+    "ci95": [
+     -0.055,
+     0.024
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "DESIGN",
+   "exit": "TIME_1330",
+   "trades": 101,
+   "winRate": 37.624,
+   "meanNetPct": -0.092,
+   "ci95": [
+    -0.242,
+    0.058
+   ],
+   "pf": 0.735,
+   "pairedDiffVsBase": {
+    "mean": -0.035,
+    "ci95": [
+     -0.08,
+     0.009
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "HOLDOUT",
+   "exit": "BASE",
+   "trades": 50,
+   "winRate": 48.0,
+   "meanNetPct": 0.006,
+   "ci95": [
+    -0.154,
+    0.166
+   ],
+   "pf": 1.027,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "BEFORE",
+   "period": "HOLDOUT",
+   "exit": "NO_TARGET",
+   "trades": 50,
+   "winRate": 48.0,
+   "meanNetPct": 0.006,
+   "ci95": [
+    -0.154,
+    0.166
+   ],
+   "pf": 1.027,
+   "pairedDiffVsBase": {
+    "mean": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "HOLDOUT",
+   "exit": "BE_1R",
+   "trades": 50,
+   "winRate": 44.0,
+   "meanNetPct": 0.003,
+   "ci95": [
+    -0.154,
+    0.161
+   ],
+   "pf": 1.017,
+   "pairedDiffVsBase": {
+    "mean": -0.002,
+    "ci95": [
+     -0.03,
+     0.025
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "HOLDOUT",
+   "exit": "TRAIL_1R",
+   "trades": 50,
+   "winRate": 48.0,
+   "meanNetPct": 0.023,
+   "ci95": [
+    -0.136,
+    0.181
+   ],
+   "pf": 1.115,
+   "pairedDiffVsBase": {
+    "mean": 0.017,
+    "ci95": [
+     -0.021,
+     0.055
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "HOLDOUT",
+   "exit": "HALF_1R",
+   "trades": 50,
+   "winRate": 52.0,
+   "meanNetPct": 0.021,
+   "ci95": [
+    -0.134,
+    0.177
+   ],
+   "pf": 1.108,
+   "pairedDiffVsBase": {
+    "mean": 0.016,
+    "ci95": [
+     -0.017,
+     0.048
+    ]
+   }
+  },
+  {
+   "set": "BEFORE",
+   "period": "HOLDOUT",
+   "exit": "TIME_1330",
+   "trades": 50,
+   "winRate": 46.0,
+   "meanNetPct": -0.011,
+   "ci95": [
+    -0.162,
+    0.139
+   ],
+   "pf": 0.944,
+   "pairedDiffVsBase": {
+    "mean": -0.017,
+    "ci95": [
+     -0.081,
+     0.047
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "ALL",
+   "exit": "BASE",
+   "trades": 7452,
+   "winRate": 44.27,
+   "meanNetPct": -0.039,
+   "ci95": [
+    -0.067,
+    -0.012
+   ],
+   "pf": 0.922,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "AFTER",
+   "period": "ALL",
+   "exit": "NO_TARGET",
+   "trades": 7452,
+   "winRate": 43.854,
+   "meanNetPct": -0.029,
+   "ci95": [
+    -0.058,
+    0.0
+   ],
+   "pf": 0.943,
+   "pairedDiffVsBase": {
+    "mean": 0.01,
+    "ci95": [
+     0.001,
+     0.019
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "ALL",
+   "exit": "BE_1R",
+   "trades": 7452,
+   "winRate": 42.083,
+   "meanNetPct": -0.04,
+   "ci95": [
+    -0.067,
+    -0.013
+   ],
+   "pf": 0.918,
+   "pairedDiffVsBase": {
+    "mean": -0.001,
+    "ci95": [
+     -0.005,
+     0.004
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "ALL",
+   "exit": "TRAIL_1R",
+   "trades": 7452,
+   "winRate": 45.746,
+   "meanNetPct": -0.03,
+   "ci95": [
+    -0.058,
+    -0.002
+   ],
+   "pf": 0.938,
+   "pairedDiffVsBase": {
+    "mean": 0.009,
+    "ci95": [
+     0.0,
+     0.018
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "ALL",
+   "exit": "HALF_1R",
+   "trades": 7452,
+   "winRate": 47.437,
+   "meanNetPct": -0.051,
+   "ci95": [
+    -0.076,
+    -0.026
+   ],
+   "pf": 0.895,
+   "pairedDiffVsBase": {
+    "mean": -0.012,
+    "ci95": [
+     -0.019,
+     -0.004
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "ALL",
+   "exit": "TIME_1330",
+   "trades": 7452,
+   "winRate": 42.539,
+   "meanNetPct": -0.074,
+   "ci95": [
+    -0.098,
+    -0.051
+   ],
+   "pf": 0.83,
+   "pairedDiffVsBase": {
+    "mean": -0.035,
+    "ci95": [
+     -0.049,
+     -0.022
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "DESIGN",
+   "exit": "BASE",
+   "trades": 4481,
+   "winRate": 44.544,
+   "meanNetPct": -0.036,
+   "ci95": [
+    -0.071,
+    -0.001
+   ],
+   "pf": 0.928,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "AFTER",
+   "period": "DESIGN",
+   "exit": "NO_TARGET",
+   "trades": 4481,
+   "winRate": 44.209,
+   "meanNetPct": -0.028,
+   "ci95": [
+    -0.065,
+    0.009
+   ],
+   "pf": 0.945,
+   "pairedDiffVsBase": {
+    "mean": 0.008,
+    "ci95": [
+     -0.002,
+     0.019
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "DESIGN",
+   "exit": "BE_1R",
+   "trades": 4481,
+   "winRate": 42.245,
+   "meanNetPct": -0.038,
+   "ci95": [
+    -0.073,
+    -0.004
+   ],
+   "pf": 0.922,
+   "pairedDiffVsBase": {
+    "mean": -0.002,
+    "ci95": [
+     -0.008,
+     0.005
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "DESIGN",
+   "exit": "TRAIL_1R",
+   "trades": 4481,
+   "winRate": 45.883,
+   "meanNetPct": -0.037,
+   "ci95": [
+    -0.072,
+    -0.003
+   ],
+   "pf": 0.922,
+   "pairedDiffVsBase": {
+    "mean": -0.001,
+    "ci95": [
+     -0.012,
+     0.01
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "DESIGN",
+   "exit": "HALF_1R",
+   "trades": 4481,
+   "winRate": 47.98,
+   "meanNetPct": -0.049,
+   "ci95": [
+    -0.081,
+    -0.017
+   ],
+   "pf": 0.898,
+   "pairedDiffVsBase": {
+    "mean": -0.012,
+    "ci95": [
+     -0.022,
+     -0.003
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "DESIGN",
+   "exit": "TIME_1330",
+   "trades": 4481,
+   "winRate": 42.981,
+   "meanNetPct": -0.071,
+   "ci95": [
+    -0.101,
+    -0.041
+   ],
+   "pf": 0.837,
+   "pairedDiffVsBase": {
+    "mean": -0.034,
+    "ci95": [
+     -0.052,
+     -0.016
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "HOLDOUT",
+   "exit": "BASE",
+   "trades": 2971,
+   "winRate": 43.857,
+   "meanNetPct": -0.043,
+   "ci95": [
+    -0.087,
+    0.001
+   ],
+   "pf": 0.914,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "AFTER",
+   "period": "HOLDOUT",
+   "exit": "NO_TARGET",
+   "trades": 2971,
+   "winRate": 43.319,
+   "meanNetPct": -0.03,
+   "ci95": [
+    -0.079,
+    0.018
+   ],
+   "pf": 0.94,
+   "pairedDiffVsBase": {
+    "mean": 0.013,
+    "ci95": [
+     -0.004,
+     0.03
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "HOLDOUT",
+   "exit": "BE_1R",
+   "trades": 2971,
+   "winRate": 41.838,
+   "meanNetPct": -0.042,
+   "ci95": [
+    -0.086,
+    0.002
+   ],
+   "pf": 0.914,
+   "pairedDiffVsBase": {
+    "mean": 0.001,
+    "ci95": [
+     -0.005,
+     0.008
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "HOLDOUT",
+   "exit": "TRAIL_1R",
+   "trades": 2971,
+   "winRate": 45.54,
+   "meanNetPct": -0.019,
+   "ci95": [
+    -0.066,
+    0.028
+   ],
+   "pf": 0.961,
+   "pairedDiffVsBase": {
+    "mean": 0.024,
+    "ci95": [
+     0.008,
+     0.04
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "HOLDOUT",
+   "exit": "HALF_1R",
+   "trades": 2971,
+   "winRate": 46.617,
+   "meanNetPct": -0.053,
+   "ci95": [
+    -0.094,
+    -0.013
+   ],
+   "pf": 0.889,
+   "pairedDiffVsBase": {
+    "mean": -0.01,
+    "ci95": [
+     -0.021,
+     0.001
+    ]
+   }
+  },
+  {
+   "set": "AFTER",
+   "period": "HOLDOUT",
+   "exit": "TIME_1330",
+   "trades": 2971,
+   "winRate": 41.871,
+   "meanNetPct": -0.08,
+   "ci95": [
+    -0.119,
+    -0.042
+   ],
+   "pf": 0.821,
+   "pairedDiffVsBase": {
+    "mean": -0.037,
+    "ci95": [
+     -0.058,
+     -0.016
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "ALL",
+   "exit": "BASE",
+   "trades": 4736,
+   "winRate": 47.255,
+   "meanNetPct": 0.027,
+   "ci95": [
+    -0.008,
+    0.061
+   ],
+   "pf": 1.057,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "ALL",
+   "exit": "NO_TARGET",
+   "trades": 4736,
+   "winRate": 46.875,
+   "meanNetPct": 0.038,
+   "ci95": [
+    0.001,
+    0.075
+   ],
+   "pf": 1.08,
+   "pairedDiffVsBase": {
+    "mean": 0.011,
+    "ci95": [
+     -0.001,
+     0.023
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "ALL",
+   "exit": "BE_1R",
+   "trades": 4736,
+   "winRate": 45.038,
+   "meanNetPct": 0.022,
+   "ci95": [
+    -0.012,
+    0.056
+   ],
+   "pf": 1.048,
+   "pairedDiffVsBase": {
+    "mean": -0.005,
+    "ci95": [
+     -0.01,
+     0.001
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "ALL",
+   "exit": "TRAIL_1R",
+   "trades": 4736,
+   "winRate": 48.184,
+   "meanNetPct": 0.033,
+   "ci95": [
+    -0.003,
+    0.068
+   ],
+   "pf": 1.072,
+   "pairedDiffVsBase": {
+    "mean": 0.006,
+    "ci95": [
+     -0.006,
+     0.017
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "ALL",
+   "exit": "HALF_1R",
+   "trades": 4736,
+   "winRate": 49.852,
+   "meanNetPct": 0.004,
+   "ci95": [
+    -0.028,
+    0.035
+   ],
+   "pf": 1.008,
+   "pairedDiffVsBase": {
+    "mean": -0.023,
+    "ci95": [
+     -0.032,
+     -0.014
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "ALL",
+   "exit": "TIME_1330",
+   "trades": 4736,
+   "winRate": 43.982,
+   "meanNetPct": -0.05,
+   "ci95": [
+    -0.079,
+    -0.02
+   ],
+   "pf": 0.881,
+   "pairedDiffVsBase": {
+    "mean": -0.077,
+    "ci95": [
+     -0.094,
+     -0.059
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "DESIGN",
+   "exit": "BASE",
+   "trades": 2853,
+   "winRate": 47.634,
+   "meanNetPct": 0.024,
+   "ci95": [
+    -0.02,
+    0.068
+   ],
+   "pf": 1.051,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "DESIGN",
+   "exit": "NO_TARGET",
+   "trades": 2853,
+   "winRate": 47.424,
+   "meanNetPct": 0.037,
+   "ci95": [
+    -0.01,
+    0.083
+   ],
+   "pf": 1.078,
+   "pairedDiffVsBase": {
+    "mean": 0.013,
+    "ci95": [
+     0.001,
+     0.025
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "DESIGN",
+   "exit": "BE_1R",
+   "trades": 2853,
+   "winRate": 45.181,
+   "meanNetPct": 0.016,
+   "ci95": [
+    -0.027,
+    0.06
+   ],
+   "pf": 1.035,
+   "pairedDiffVsBase": {
+    "mean": -0.008,
+    "ci95": [
+     -0.016,
+     0.0
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "DESIGN",
+   "exit": "TRAIL_1R",
+   "trades": 2853,
+   "winRate": 48.265,
+   "meanNetPct": 0.022,
+   "ci95": [
+    -0.022,
+    0.066
+   ],
+   "pf": 1.048,
+   "pairedDiffVsBase": {
+    "mean": -0.002,
+    "ci95": [
+     -0.016,
+     0.011
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "DESIGN",
+   "exit": "HALF_1R",
+   "trades": 2853,
+   "winRate": 50.298,
+   "meanNetPct": -0.003,
+   "ci95": [
+    -0.043,
+    0.037
+   ],
+   "pf": 0.994,
+   "pairedDiffVsBase": {
+    "mean": -0.027,
+    "ci95": [
+     -0.038,
+     -0.016
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "DESIGN",
+   "exit": "TIME_1330",
+   "trades": 2853,
+   "winRate": 44.094,
+   "meanNetPct": -0.064,
+   "ci95": [
+    -0.101,
+    -0.027
+   ],
+   "pf": 0.848,
+   "pairedDiffVsBase": {
+    "mean": -0.088,
+    "ci95": [
+     -0.111,
+     -0.065
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "HOLDOUT",
+   "exit": "BASE",
+   "trades": 1883,
+   "winRate": 46.681,
+   "meanNetPct": 0.031,
+   "ci95": [
+    -0.025,
+    0.087
+   ],
+   "pf": 1.066,
+   "pairedDiffVsBase": null
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "HOLDOUT",
+   "exit": "NO_TARGET",
+   "trades": 1883,
+   "winRate": 46.044,
+   "meanNetPct": 0.039,
+   "ci95": [
+    -0.022,
+    0.1
+   ],
+   "pf": 1.083,
+   "pairedDiffVsBase": {
+    "mean": 0.008,
+    "ci95": [
+     -0.015,
+     0.031
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "HOLDOUT",
+   "exit": "BE_1R",
+   "trades": 1883,
+   "winRate": 44.822,
+   "meanNetPct": 0.031,
+   "ci95": [
+    -0.024,
+    0.086
+   ],
+   "pf": 1.068,
+   "pairedDiffVsBase": {
+    "mean": 0.0,
+    "ci95": [
+     -0.008,
+     0.008
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "HOLDOUT",
+   "exit": "TRAIL_1R",
+   "trades": 1883,
+   "winRate": 48.062,
+   "meanNetPct": 0.049,
+   "ci95": [
+    -0.01,
+    0.108
+   ],
+   "pf": 1.108,
+   "pairedDiffVsBase": {
+    "mean": 0.018,
+    "ci95": [
+     -0.003,
+     0.038
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "HOLDOUT",
+   "exit": "HALF_1R",
+   "trades": 1883,
+   "winRate": 49.177,
+   "meanNetPct": 0.013,
+   "ci95": [
+    -0.038,
+    0.064
+   ],
+   "pf": 1.03,
+   "pairedDiffVsBase": {
+    "mean": -0.017,
+    "ci95": [
+     -0.031,
+     -0.004
+    ]
+   }
+  },
+  {
+   "set": "AFTER+NIFTY",
+   "period": "HOLDOUT",
+   "exit": "TIME_1330",
+   "trades": 1883,
+   "winRate": 43.813,
+   "meanNetPct": -0.028,
+   "ci95": [
+    -0.077,
+    0.02
+   ],
+   "pf": 0.932,
+   "pairedDiffVsBase": {
+    "mean": -0.059,
+    "ci95": [
+     -0.085,
+     -0.033
+    ]
+   }
+  }
+ ]
+}

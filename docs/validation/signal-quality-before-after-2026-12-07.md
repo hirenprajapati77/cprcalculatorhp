@@ -79,3 +79,32 @@ so intraday changes stay in shadow and are re-measured nightly on our own stored
 2. **Intraday:** `npx tsx scripts/validation/intraday-replay-server.ts --from 2026-12-08` on stored Fyers bars —
    same table as section 3, plus a fidelity check of replay BEFORE fires vs live `SignalEvent` rows.
 3. **Overnight v2:** join `~/overnight-v2-shadow.log` with next-day opens; compare v1 vs v2 picks.
+
+## 4. Follow-up tests (same day): exit rules and BTST sector cap
+
+Data: `intraday-exit-rules-2026-12-07.json`, `btst-sector-cap-2026-12-07.json`. Workbook with all tables and the
+10-year BTST pick list: `CPRPRO-exit-and-sector-study-2026-12-07.xlsx` (delivered separately).
+
+**Intraday exits** (same trades, paired difference vs the production stop/target/15:15 plan, AFTER signal set):
+
+| Exit rule | Diff vs BASE, all | Design | Holdout | Verdict |
+|---|---|---|---|---|
+| No target (stop or 15:15) | +0.010 [0.001, 0.019] | +0.008 | +0.013 | marginal; within noise in each half |
+| Breakeven stop after 1R | −0.001 | −0.002 | +0.001 | neutral |
+| Trail 1R after 1R | +0.009 | −0.001 | +0.024 | inconsistent |
+| Half at 1R | −0.012 [−0.019, −0.004] | −0.012 | −0.010 | worse |
+| Flat at 13:30 | −0.035 [−0.049, −0.022] | −0.034 | −0.037 | clearly worse |
+
+Exits are not the lever: the spread between rules is a few hundredths of a percent. What separates trades is
+NIFTY agreement (aligned +0.027 vs against ≈ −0.15) and fire time (09:xx −0.005 → 15:xx −0.184).
+
+**BTST sector cap** (max picks per sector per night; live policy, exit next open):
+
+| Period | Uncapped | Cap 2 (backfill) | Cap 1 (backfill) |
+|---|---|---|---|
+| 2016–2023 | +0.190 | +0.190 | +0.185 |
+| 2024–2025 | +0.193 | +0.186 | +0.187 |
+| 2026 to 13 Nov | +0.069 | +0.067 | +0.069 |
+| Last 60 days | +0.175 | +0.166 | +0.174 |
+
+No change worth making: picks already span about 4 sectors a night, and the worst night (−7.6%) was market-wide.

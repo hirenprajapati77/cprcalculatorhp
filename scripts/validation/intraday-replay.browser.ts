@@ -1,13 +1,14 @@
 /**
  * Browser runner for the intraday replay (bundled with esbuild, run on https://query1.finance.yahoo.com so the
  * public chart API is same-origin). Fetches 5m (60d) and 1d (2y) bars per symbol, replays every config and keeps
- * compact rows in window.__replay. Validation only; not part of the app.
+ * compact rows in window.__rx. Validation only; not part of the app.
  */
-import { REPLAY_CONFIGS, replaySymbol, type Bar5, type DailyBar, type SymbolDay } from '@/lib/intraday-replay';
+import { EXIT_MODELS, REPLAY_CONFIGS, replaySymbol, type Bar5, type DailyBar, type SymbolDay } from '@/lib/intraday-replay';
 
 declare global {
   interface Window {
-    __replay: { rows: unknown[][]; done: string[]; errors: string[] };
+    __rx: { rows: unknown[][]; done: string[]; errors: string[] };
+    __replayConfigs?: string[];
     __runReplayBatch: (list: Array<[string, string]>) => Promise<{ done: number; rows: number; errors: string[] }>;
   }
 }
@@ -88,7 +89,7 @@ async function oneSymbol(symbol: string, ticker: string): Promise<unknown[][]> {
     daily.push({ date: istDate(t), open: o, high: h, low: l, close: c, volume: v ?? 0 });
   });
   const rows: unknown[][] = [];
-  for (const [name, cfg] of Object.entries(CONFIGS)) {
+  for (const [name, cfg] of Object.entries(CONFIGS).filter(([n]) => (window.__replayConfigs ?? Object.keys(CONFIGS)).includes(n))) {
     for (const e of replaySymbol(symbol, days, daily, cfg)) {
       rows.push([
         name, e.symbol, e.date, e.direction, e.fireMinute, +e.firePrice.toFixed(2), e.suppressed, e.filled ? 1 : 0, e.exitReason,
@@ -98,25 +99,27 @@ async function oneSymbol(symbol: string, ticker: string): Promise<unknown[][]> {
           const n = niftyAt(e.date, e.fireMinute);
           return n === null ? null : +n.toFixed(3);
         })(),
+        e.riskPct === undefined ? null : +e.riskPct.toFixed(3),
+        ...EXIT_MODELS.map((m) => (e.exitNetPct ? +e.exitNetPct[m].toFixed(4) : null)),
       ]);
     }
   }
   return rows;
 }
 
-window.__replay = window.__replay ?? { rows: [], done: [], errors: [] };
+window.__rx = window.__rx ?? { rows: [], done: [], errors: [] };
 window.__runReplayBatch = async (list) => {
   const errors: string[] = [];
   for (const [symbol, ticker] of list) {
-    if (window.__replay.done.includes(symbol)) continue;
+    if (window.__rx.done.includes(symbol)) continue;
     try {
-      window.__replay.rows.push(...(await oneSymbol(symbol, ticker)));
-      window.__replay.done.push(symbol);
+      window.__rx.rows.push(...(await oneSymbol(symbol, ticker)));
+      window.__rx.done.push(symbol);
     } catch (e) {
       const msg = `${symbol}: ${e instanceof Error ? e.message : String(e)}`;
       errors.push(msg);
-      window.__replay.errors.push(msg);
+      window.__rx.errors.push(msg);
     }
   }
-  return { done: window.__replay.done.length, rows: window.__replay.rows.length, errors };
+  return { done: window.__rx.done.length, rows: window.__rx.rows.length, errors };
 };

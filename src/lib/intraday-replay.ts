@@ -65,6 +65,68 @@ const MISS_DEBOUNCE = 2;
 
 export type ExitReason = 'TARGET' | 'STOP' | 'EOD' | 'NO_FILL';
 
+/**
+ * Exit rules compared on the same fills (research; production exits are unchanged). R = |fill - stop|.
+ *   BASE       production plan: stop / target / 15:15 bar close (what netPct reports).
+ *   NO_TARGET  stop or 15:15 close only (let winners run).
+ *   BE_1R      BASE, but once +1R is reached the stop moves to entry (from the next bar).
+ *   TRAIL_1R   no target; once +1R is reached the stop trails 1R behind the best price (from the next bar).
+ *   HALF_1R    half exits at +1R; the rest moves its stop to entry and keeps the BASE target / 15:15 exit.
+ *   TIME_1330  BASE, but flat at the 13:30 close (trades filled after 13:30 are unchanged).
+ * Intra-bar order is pessimistic: a bar that touches both the stop and a favourable level counts the stop.
+ */
+export type ExitModel = 'BASE' | 'NO_TARGET' | 'BE_1R' | 'TRAIL_1R' | 'HALF_1R' | 'TIME_1330';
+export const EXIT_MODELS: ExitModel[] = ['BASE', 'NO_TARGET', 'BE_1R', 'TRAIL_1R', 'HALF_1R', 'TIME_1330'];
+/** Bar 13:25–13:30; TIME_1330 exits at its close. */
+export const TIME_EXIT_BAR = 805;
+
+/**
+ * Gross directional return (fraction, before cost) of one filled trade under an exit model.
+ * `signalIdx` is the alert bar; a market fill happens at its close, so the walk starts on the next bar.
+ * A limit fill at `fillIdx` > signalIdx can stop out inside the fill bar; favourable extremes of the fill bar are
+ * ignored (they may have printed before the fill).
+ */
+export function simulateExit(
+  bars: Bar5[],
+  signalIdx: number,
+  fillIdx: number,
+  direction: 'LONG' | 'SHORT',
+  fillPx: number,
+  sl: number,
+  target: number,
+  exitBar: number,
+  model: ExitModel
+): number {
+  const sign = direction === 'LONG' ? 1 : -1;
+  const R = Math.abs(fillPx - sl);
+  const fav = (px: number) => (sign * (px - fillPx)) / fillPx;
+  const useTarget = model !== 'NO_TARGET' && model !== 'TRAIL_1R';
+  const lastBar = model === 'TIME_1330' && bars[fillIdx]!.m < TIME_EXIT_BAR ? Math.min(TIME_EXIT_BAR, exitBar) : exitBar;
+  let stop = sl;
+  let best = fillPx;
+  let partialPx: number | null = null;
+  const done = (px: number) => (partialPx === null ? fav(px) : 0.5 * fav(partialPx) + 0.5 * fav(px));
+  for (let j = fillIdx === signalIdx ? signalIdx + 1 : fillIdx; j < bars.length; j++) {
+    const x = bars[j]!;
+    if (sign > 0 ? x.l <= stop : x.h >= stop) return done(stop);
+    if (useTarget && j !== fillIdx && (sign > 0 ? x.h >= target : x.l <= target)) {
+      if (model === 'HALF_1R' && partialPx === null) partialPx = fillPx + sign * R; // 1R is passed on the way
+      return done(target);
+    }
+    if (x.m >= lastBar) return done(x.c);
+    if (j !== fillIdx) best = sign > 0 ? Math.max(best, x.h) : Math.min(best, x.l);
+    if (R > 0 && sign * (best - fillPx) >= R) {
+      if (model === 'HALF_1R' && partialPx === null) partialPx = fillPx + sign * R;
+      if (model === 'BE_1R' || model === 'HALF_1R') stop = sign > 0 ? Math.max(stop, fillPx) : Math.min(stop, fillPx);
+      if (model === 'TRAIL_1R') {
+        const t = best - sign * R;
+        stop = sign > 0 ? Math.max(stop, t) : Math.min(stop, t);
+      }
+    }
+  }
+  return done(bars[bars.length - 1]!.c);
+}
+
 export interface ReplayEvent {
   symbol: string;
   date: string;
@@ -92,6 +154,10 @@ export interface ReplayEvent {
   cprClass: string;
   /** LTP vs previous close at the alert, percent (signed, not directional). */
   dayReturnPct: number;
+  /** Net % after cost under each exit model (filled trades only; BASE equals netPct). */
+  exitNetPct?: Record<ExitModel, number>;
+  /** Risk per share as % of fill (|fill - stop| / fill). */
+  riskPct?: number;
 }
 
 /** Cumulative session volume at the end of each bar index. */
@@ -356,6 +422,12 @@ export function replaySymbol(symbol: string, days: SymbolDay[], daily: DailyBar[
           ev.netPct = (gross - cost) * 100;
           const risk = Math.abs(fillPx - sl);
           ev.rMultiple = risk > 0 ? (sign * (exitPx - fillPx) - cost * fillPx) / risk : null;
+          ev.riskPct = (risk / fillPx) * 100;
+          const exits = {} as Record<ExitModel, number>;
+          for (const m of EXIT_MODELS) {
+            exits[m] = (simulateExit(bars, k, fillIdx, direction, fillPx, sl, target, exitBar, m) - cost) * 100;
+          }
+          ev.exitNetPct = exits;
         }
       }
       events.push(ev);

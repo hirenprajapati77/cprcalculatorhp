@@ -4,12 +4,14 @@
  * Same engine and configurations as the browser run (src/lib/intraday-replay.ts), so results are comparable over time.
  * Also checks replay fidelity: BEFORE first-fire times vs the LIVE SignalEvent rows the scanner recorded.
  *
- *   npx tsx scripts/validation/intraday-replay-server.ts [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--out file.json]
+ *   npx tsx scripts/validation/intraday-replay-server.ts [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--out file.json] [--csv trades.csv]
+ * --csv writes one row per filled BEFORE/AFTER trade with net % under every exit model (EXIT_MODELS).
  */
 import fs from 'node:fs';
 import { prisma } from '../../src/lib/db';
 import { IntradayBarsService, intradayBarSymbols } from '../../src/services/intraday-bars.service';
 import {
+  EXIT_MODELS,
   REPLAY_CONFIGS,
   isNiftyAligned,
   niftyReturnSeries,
@@ -87,6 +89,21 @@ async function main() {
     liveMatchedWithin10Min: matched,
     note: 'Live uses quotes every 5 min and alert scores; the replay uses 5m bar closes. Expect close, not exact, agreement.',
   };
+  const csvPath = arg('csv');
+  if (csvPath) {
+    const head = ['config', 'symbol', 'date', 'direction', 'fireMinute', 'firePrice', 'riskPct', 'cprClass', 'dayReturnPct', 'niftyReturnPct', 'volumeRatio', 'mfePct', 'maePct', ...EXIT_MODELS.map((m) => `netPct_${m}`)];
+    const lines = [head.join(',')];
+    for (const name of ['BEFORE', 'AFTER']) {
+      for (const e of events[name]!) {
+        if (!e.filled || !e.exitNetPct) continue;
+        const n = niftyAt(e.date, e.fireMinute);
+        lines.push(
+          [name, e.symbol, e.date, e.direction, e.fireMinute, e.firePrice.toFixed(2), e.riskPct?.toFixed(3) ?? '', e.cprClass, e.dayReturnPct.toFixed(2), n === null ? '' : n.toFixed(2), e.volumeMetric, e.mfePct.toFixed(3), e.maePct.toFixed(3), ...EXIT_MODELS.map((m) => e.exitNetPct![m].toFixed(3))].join(',')
+        );
+      }
+    }
+    fs.writeFileSync(csvPath, lines.join('\n') + '\n');
+  }
   const json = JSON.stringify(report, null, 1);
   const out = arg('out');
   if (out) fs.writeFileSync(out, json);
