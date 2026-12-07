@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added & Fixed — 7 Dec: NSE CAS 2.0 Clocks, Scanner Direction & ORB RVOL Shadow (PR #365)
+
+- **PR #365 (`c26aebfb`) — NSE CAS 2.0 Clocks, Scanner Direction Fix & ORB RVOL + Gap-and-Go (Shadow)**:
+  - **NSE Dec 7 CAS 2.0 Clocks (`src/config/market-profile.ts`, `src/config/env.ts`):** Updated dormant `CLOSING_AUCTION` profile and `CONTINUOUS.fnoSessionEnd` (`15:45`) to the Dec 7 framework, marked `docs/decisions/nse-dec7-closing-framework-2026-12-01.md` Accepted, and wired `isSyntheticAtr` from `overnight.service.ts` into `SignalQualityService`.
+  - **Scanner Direction Fix (`src/lib/scanner-direction.ts`, `src/app/api/scanner/route.ts`):** Derives row direction from setup geometry -> TC/BC tolerance -> exact tokens, fixing `RSI_BEARISH` flipping long setups (e.g. `KPITTECH`) to `SHORT`.
+  - **ORB Opening-Range Volume Gate & Gap-and-Go Shadow (`OpeningRangeVolume`, `FEATURE_ORB_RVOL`):** Added `OpeningRangeVolume` table (`prisma/migrations/20261207120000_opening_range_volume`), `OpeningRangeVolumeService`, `FEATURE_ORB_RVOL` (default `false`), `[IntradaySetupShadow]` logging, `scripts/backfill-opening-range-volume.ts`, `scripts/analysis/intraday-setup-shadow-outcomes.ts`, and `docs/decisions/orb-rvol-gap-go-2026-12-07.md`.
+
+### Fixed — 4 Dec: Provenance Quality Gate, 15:30 Boundary & Pace-Shadow Separation (PRs #363–#364)
+
+- **PR #364 (`b06aad91`) — Provenance/ATR Quality Gate & 15:30 Stale-Quote Boundary**:
+  - `SignalQualityService.evaluateSignal()` downgrades `TRADEABLE` to `LOW_QUALITY` on `STALE_PREV_DAY` (`STALE_RANGE_PROVENANCE`), and to `WATCHLIST` on `mixedProviders` (`MIXED_DATA_PROVIDERS`), `fallbackActive` (`FALLBACK_DATA_PROVIDER`), or `isSyntheticAtr` (`SYNTHETIC_ATR`).
+  - `isStaleSessionQuote()` uses `>= SESSION_CLOSE_MIN` so `15:30` is treated as post-close (`[09:15, 15:30)`).
+- **PR #363 (`530ce8e1`) — Pace-Shadow CPR/ORB Separation & Scanner Path**:
+  - Separates CPR and ORB cohorts in `[PaceShadow]`, judges ORB against opening-range high/low, runs shadow evaluation in the scanner after hold/reclaim checks, and pins Node 22 in `package.json` and `.nvmrc`.
+
 ### Added & Changed — 3 Dec: Owner Decisions, Market Tools & Deep Audit Hardening (PRs #357–#361)
 
 - **PR #361 (`85c05200`) — Live-Site Verification KPIs, Quotes & Label Fixes**:
