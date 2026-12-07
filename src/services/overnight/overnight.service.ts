@@ -520,8 +520,11 @@ export class OvernightService {
         // Same completed-history ATR input as signal.service / Simple BtstService
         // (exclude in-progress today bar; ref close = last completed close).
         const completedHistory = getCompletedHistory(history, dateOverride ? dateStr : undefined);
+        const atrHistory = completedHistory.length ? completedHistory : history;
+        // calculateATR falls back to a flat 2% of close with fewer than 2 candles (SYNTHETIC_ATR gate).
+        const isSyntheticAtr = atrHistory.length < 2;
         const atrPct = getAtrPct(
-          completedHistory.length ? completedHistory : history,
+          atrHistory,
           completedHistory.length
             ? completedHistory[completedHistory.length - 1].close
             : fullStock.close
@@ -717,7 +720,7 @@ export class OvernightService {
         }
 
           const quality = SignalQualityService.evaluateSignal(
-            fullStock,
+            { ...fullStock, isSyntheticAtr },
             finalDir,
             longSig?.score || 0,
             shortSig?.score || 0,

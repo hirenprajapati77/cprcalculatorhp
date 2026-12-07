@@ -86,20 +86,31 @@ describe('Market Profile — CONTINUOUS identity (default env)', () => {
 });
 
 describe('Market Profile — CLOSING_AUCTION simulation', () => {
-  it('SEBI-locked clocks on CLOSING_AUCTION profile', () => {
+  it('CLOSING_AUCTION encodes the NSE 2026-12-07 framework (CAS 2.0)', () => {
     const p = MARKET_PROFILES.CLOSING_AUCTION;
-    assert.deepStrictEqual(p.cashContinuousEnd, { hour: 15, minute: 15 });
-    assert.deepStrictEqual(p.casEnd, { hour: 15, minute: 35 });
-    assert.deepStrictEqual(p.officialClose, { hour: 15, minute: 35 });
-    assert.deepStrictEqual(p.discoveryEndExclusive, { hour: 15, minute: 15 });
-    assert.deepStrictEqual(p.rule5Start, { hour: 15, minute: 0 });
-    assert.deepStrictEqual(p.rule5EndExclusive, { hour: 15, minute: 15 });
-    assert.deepStrictEqual(p.fnoSessionEnd, { hour: 15, minute: 40 });
+    assert.deepStrictEqual(p.cashContinuousEnd, { hour: 15, minute: 30 }, 'CAS stocks trade continuously to 15:30');
+    assert.deepStrictEqual(p.casEnd, { hour: 15, minute: 45 }, 'CAS 15:30-15:40, matching to 15:45');
+    assert.deepStrictEqual(p.officialClose, { hour: 15, minute: 45 });
+    assert.deepStrictEqual(p.discoveryEndExclusive, { hour: 15, minute: 25 });
+    assert.deepStrictEqual(p.rule5Start, { hour: 15, minute: 15 });
+    assert.deepStrictEqual(p.rule5EndExclusive, { hour: 15, minute: 30 });
+    assert.deepStrictEqual(p.fnoSessionEnd, { hour: 15, minute: 45 });
+    assert.deepStrictEqual(p.postCloseStart, { hour: 15, minute: 50 });
     assert.strictEqual(p.freezeBreakoutsAfterContinuousEnd, true);
-    assert.strictEqual(p.cprJournalStartHhmm, 1535);
-    assert.strictEqual(p.cprJournalEndHhmm, 1537);
-    assert.deepStrictEqual(p.btstJournalStart, { hour: 15, minute: 38 });
-    assert.deepStrictEqual(p.btstJournalEndInclusive, { hour: 15, minute: 40 });
+    assert.strictEqual(p.cprJournalStartHhmm, 1546);
+    assert.strictEqual(p.cprJournalEndHhmm, 1547);
+    assert.deepStrictEqual(p.btstJournalStart, { hour: 15, minute: 48 });
+    assert.deepStrictEqual(p.btstJournalEndInclusive, { hour: 15, minute: 50 });
+    // Journals run after the official close / F&O end and finish before the post-close session ends.
+    assert.ok(p.cprJournalStartHhmm > 1545 && p.cprJournalEndHhmm < 1548);
+  });
+
+  it('CONTINUOUS (production) matches the 2026-12-07 continuous session; F&O end 15:45', () => {
+    const p = MARKET_PROFILES.CONTINUOUS;
+    assert.deepStrictEqual(p.cashContinuousEnd, { hour: 15, minute: 30 });
+    assert.deepStrictEqual(p.rule5Start, { hour: 15, minute: 15 });
+    assert.deepStrictEqual(p.rule5EndExclusive, { hour: 15, minute: 30 });
+    assert.deepStrictEqual(p.fnoSessionEnd, { hour: 15, minute: 45 });
   });
 
   it('supportsClosingAuction: F&O true, non-F&O false under CLOSING_AUCTION', () => {
@@ -121,14 +132,13 @@ describe('Market Profile — CLOSING_AUCTION simulation', () => {
     assert.strictEqual(ctx.profile, 'CLOSING_AUCTION');
   });
 
-  it('getSessionState F&O: LIVE→CAS at 15:15, CAS until 15:35, FNO_ONLY until 15:40', () => {
+  it('getSessionState F&O: LIVE until 15:30, CAS until 15:45 (matching), CLOSED at F&O end 15:45', () => {
     const ctx = MarketSessionResolver.resolve('INFY', { isFnO: true, profileId: 'CLOSING_AUCTION' });
-    assert.strictEqual(getSessionState(istDate(15, 14), ctx), 'LIVE');
-    assert.strictEqual(getSessionState(istDate(15, 15), ctx), 'CAS');
-    assert.strictEqual(getSessionState(istDate(15, 34), ctx), 'CAS');
-    assert.strictEqual(getSessionState(istDate(15, 35), ctx), 'FNO_ONLY');
-    assert.strictEqual(getSessionState(istDate(15, 39), ctx), 'FNO_ONLY');
-    assert.strictEqual(getSessionState(istDate(15, 40), ctx), 'CLOSED');
+    assert.strictEqual(getSessionState(istDate(15, 20), ctx), 'LIVE', 'no 15:15 cutoff from 2026-12-07');
+    assert.strictEqual(getSessionState(istDate(15, 29), ctx), 'LIVE');
+    assert.strictEqual(getSessionState(istDate(15, 30), ctx), 'CAS');
+    assert.strictEqual(getSessionState(istDate(15, 44), ctx), 'CAS');
+    assert.strictEqual(getSessionState(istDate(15, 45), ctx), 'CLOSED');
   });
 
   it('getSessionState non-F&O: still LIVE at 15:20, no CAS', () => {
@@ -140,23 +150,22 @@ describe('Market Profile — CLOSING_AUCTION simulation', () => {
     assert.strictEqual(getSessionState(istDate(15, 30), ctx), 'CLOSED');
   });
 
-  it('shouldFreezeBreakouts after 15:15 for F&O only', () => {
+  it('shouldFreezeBreakouts from 15:30 for F&O only', () => {
     const fno = MarketSessionResolver.resolve('INFY', { isFnO: true, profileId: 'CLOSING_AUCTION' });
     const cash = MarketSessionResolver.resolve('MGL', { isFnO: false, profileId: 'CLOSING_AUCTION' });
-    assert.equal(shouldFreezeBreakouts(istDate(15, 14), fno), false);
-    assert.equal(shouldFreezeBreakouts(istDate(15, 15), fno), true);
-    assert.equal(shouldFreezeBreakouts(istDate(15, 20), fno), true);
-    assert.equal(shouldFreezeBreakouts(istDate(15, 20), cash), false);
+    assert.equal(shouldFreezeBreakouts(istDate(15, 20), fno), false);
+    assert.equal(shouldFreezeBreakouts(istDate(15, 29), fno), false);
+    assert.equal(shouldFreezeBreakouts(istDate(15, 30), fno), true);
+    assert.equal(shouldFreezeBreakouts(istDate(15, 35), fno), true);
+    assert.equal(shouldFreezeBreakouts(istDate(15, 35), cash), false);
   });
 
   it('Rule5 window bounds on CLOSING_AUCTION profile object', () => {
     const p = MARKET_PROFILES.CLOSING_AUCTION;
-    const start = toProfileTotalMinutes(p.rule5Start);
-    const end = toProfileTotalMinutes(p.rule5EndExclusive);
-    assert.strictEqual(start, 15 * 60);
-    assert.strictEqual(end, 15 * 60 + 15);
-    // Auction bar at 15:20 is outside Rule5 continuous window
-    assert.ok(15 * 60 + 20 >= end);
+    assert.strictEqual(toProfileTotalMinutes(p.rule5Start), 15 * 60 + 15);
+    assert.strictEqual(toProfileTotalMinutes(p.rule5EndExclusive), 15 * 60 + 30);
+    // The auction (from 15:30) is outside the Rule 5 continuous window.
+    assert.ok(15 * 60 + 30 >= toProfileTotalMinutes(p.rule5EndExclusive));
   });
 });
 

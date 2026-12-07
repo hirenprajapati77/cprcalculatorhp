@@ -288,8 +288,8 @@ test('OptionChainService TTL uses F&O session end in CLOSING_AUCTION', () => {
   try {
     // F&O options remain "live-cache" through CAS + FNO-only extension window.
     assert.strictEqual(OptionChainService.getCacheTtlSeconds('INFY', istDate(15, 20)), 60);
-    assert.strictEqual(OptionChainService.getCacheTtlSeconds('INFY', istDate(15, 39)), 60);
-    assert.strictEqual(OptionChainService.getCacheTtlSeconds('INFY', istDate(15, 40)), 600);
+    assert.strictEqual(OptionChainService.getCacheTtlSeconds('INFY', istDate(15, 44)), 60);
+    assert.strictEqual(OptionChainService.getCacheTtlSeconds('INFY', istDate(15, 45)), 600);
   } finally {
     __resetActiveMarketProfileForTests(null);
   }

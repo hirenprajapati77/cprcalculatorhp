@@ -93,7 +93,7 @@ export class SignalQualityService {
     if (maxSeverityEvent.confidence === 'UNKNOWN') watchlistReasons.push('EVENT_CALENDAR_UNAVAILABLE');
     if (stock.dataProvenance?.mixedProviders) watchlistReasons.push('MIXED_DATA_PROVIDERS');
     if (stock.dataProvenance?.fallbackActive) watchlistReasons.push('FALLBACK_DATA_PROVIDER');
-    if ((stock as { isSyntheticAtr?: boolean }).isSyntheticAtr) watchlistReasons.push('SYNTHETIC_ATR');
+    if (stock.isSyntheticAtr) watchlistReasons.push('SYNTHETIC_ATR');
 
     let reasons: string[] = [];
     if (lowQualityReasons.length > 0) {

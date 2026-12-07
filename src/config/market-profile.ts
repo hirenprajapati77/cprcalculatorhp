@@ -70,38 +70,48 @@ const CONTINUOUS_PROFILE: MarketProfile = {
   btstJournalEndInclusive: { hour: 15, minute: 30 },
   cprJournalStartHhmm: 1520,
   cprJournalEndHhmm: 1524,
-  fnoSessionEnd: { hour: 15, minute: 30 },
+  /**
+   * Exchange F&O close from 2026-12-07 (15:45; expiring index contracts stop at 15:30).
+   * Informational under CONTINUOUS: getSessionState only uses it for CLOSING_AUCTION phases.
+   */
+  fnoSessionEnd: { hour: 15, minute: 45 },
   postCloseStart: { hour: 15, minute: 50 },
   postCloseEnd: { hour: 16, minute: 0 },
   freezeBreakoutsAfterContinuousEnd: false,
 };
 
 /**
- * SEBI-locked CAS clocks — only active when MARKET_PROFILE=CLOSING_AUCTION.
+ * NSE closing framework from 2026-12-07 ("CAS 2.0") — only active when MARKET_PROFILE=CLOSING_AUCTION.
  *
- * WARNING: these clocks encode the 2026-08-03 .. 2026-12-04 regime (F&O continuous trading ends 15:15, CAS to 15:35).
- * NSE's framework from 2026-12-07 differs (continuous trading to 15:30, 10-minute CAS 15:30-15:40, matching to 15:45).
- * Do NOT enable this profile after 2026-12-04 without updating the clocks.
+ * SEBI circular HO/47/11/11(3)2025-MRD-POD2/I/23843/2026 (15 Oct 2026), F&O stocks:
+ *   09:15-15:30 continuous trading (CAS stocks no longer stop at 15:15)
+ *   15:30-15:31 reference price (VWAP 15:15-15:30) and transition
+ *   15:31-15:36 market + limit orders; 15:36-15:40 limit only; order entry closes randomly 15:38-15:40
+ *   15:40-15:45 matching at a single price = official closing price
+ *   stock and non-expiring index F&O trade to 15:45 (expiring index contracts stop at 15:30)
+ *   expiry settlement = VWAP 15:00-15:30; post-close session 15:50-16:00
+ * The superseded 2026-08-03 .. 2026-12-04 clocks (continuous to 15:15, CAS to 15:35, F&O to 15:40) are no longer encoded.
+ * Journals run after the official close and F&O end (15:45) so they record final prices.
  * See docs/decisions/nse-dec7-closing-framework-2026-12-01.md.
  */
 const CLOSING_AUCTION_PROFILE: MarketProfile = {
   id: 'CLOSING_AUCTION',
   preOpen: { hour: 9, minute: 0 },
   cashOpen: { hour: 9, minute: 15 },
-  cashContinuousEnd: { hour: 15, minute: 15 },
-  casEnd: { hour: 15, minute: 35 },
-  officialClose: { hour: 15, minute: 35 },
+  cashContinuousEnd: { hour: 15, minute: 30 },
+  casEnd: { hour: 15, minute: 45 },
+  officialClose: { hour: 15, minute: 45 },
   discoveryStart: { hour: 15, minute: 10 },
-  discoveryEndExclusive: { hour: 15, minute: 15 },
-  confirmStart: { hour: 15, minute: 10 },
-  rule5Start: { hour: 15, minute: 0 },
-  rule5EndExclusive: { hour: 15, minute: 15 },
-  btstJournalStart: { hour: 15, minute: 38 },
-  btstJournalEndInclusive: { hour: 15, minute: 40 },
-  /** After CAS uncross; ends before BTST journal to avoid option-chain stampede. */
-  cprJournalStartHhmm: 1535,
-  cprJournalEndHhmm: 1537,
-  fnoSessionEnd: { hour: 15, minute: 40 },
+  discoveryEndExclusive: { hour: 15, minute: 25 },
+  confirmStart: { hour: 15, minute: 15 },
+  rule5Start: { hour: 15, minute: 15 },
+  rule5EndExclusive: { hour: 15, minute: 30 },
+  btstJournalStart: { hour: 15, minute: 48 },
+  btstJournalEndInclusive: { hour: 15, minute: 50 },
+  /** After the official close and F&O end; ends before the BTST journal to avoid an option-chain stampede. */
+  cprJournalStartHhmm: 1546,
+  cprJournalEndHhmm: 1547,
+  fnoSessionEnd: { hour: 15, minute: 45 },
   postCloseStart: { hour: 15, minute: 50 },
   postCloseEnd: { hour: 16, minute: 0 },
   freezeBreakoutsAfterContinuousEnd: true,
