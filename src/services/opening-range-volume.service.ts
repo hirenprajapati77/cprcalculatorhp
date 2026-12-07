@@ -33,18 +33,21 @@ function shiftDate(date: string, days: number): string {
 export class OpeningRangeVolumeService {
   private static cache: { date: string; map: Map<string, OrBaseline> } | null = null;
   private static lastFailureAt = 0;
-  private static recordedDates = new Set<string>();
+  private static recordedForDate: { date: string; symbols: Set<string> } | null = null;
 
   /** Rows for symbols whose opening 15m candle (09:15-09:30, today) carries volume. */
   static buildRows(stocks: MarketStockData[], date: string): OpeningRangeVolumeRow[] {
     const rows: OpeningRangeVolumeRow[] = [];
     for (const s of stocks) {
+      const symbol = s.symbol?.trim();
       const v = s.openingCandle15m?.volume;
-      if (!s.symbol || !(typeof v === 'number' && Number.isFinite(v) && v > 0)) continue;
+      if (!symbol || !(typeof v === 'number' && Number.isFinite(v) && v > 0)) continue;
+      const rounded = Math.round(v);
+      if (rounded <= 0) continue;
       rows.push({
-        symbol: s.symbol.trim(),
+        symbol,
         date,
-        volume: BigInt(Math.round(v)),
+        volume: BigInt(rounded),
         source: s.sessionAggregated === undefined ? 'FYERS' : 'YAHOO',
       });
     }
@@ -65,11 +68,14 @@ export class OpeningRangeVolumeService {
   static async recordIfNeeded(stocks: MarketStockData[], date: string): Promise<void> {
     const rows = OpeningRangeVolumeService.buildRows(stocks, date);
     if (rows.length === 0) return;
-    const key = `${date}:${rows.length}`;
-    if (OpeningRangeVolumeService.recordedDates.has(key)) return;
-    await OpeningRangeVolumeService.record(rows);
-    OpeningRangeVolumeService.recordedDates.add(key);
-    if (OpeningRangeVolumeService.recordedDates.size > 50) OpeningRangeVolumeService.recordedDates.clear();
+    if (!OpeningRangeVolumeService.recordedForDate || OpeningRangeVolumeService.recordedForDate.date !== date) {
+      OpeningRangeVolumeService.recordedForDate = { date, symbols: new Set() };
+    }
+    const recorded = OpeningRangeVolumeService.recordedForDate.symbols;
+    const pending = rows.filter((r) => !recorded.has(r.symbol));
+    if (pending.length === 0) return;
+    await OpeningRangeVolumeService.record(pending);
+    for (const r of pending) recorded.add(r.symbol);
   }
 
   /** Groups rows (any order) into per-symbol baselines from sessions strictly before `date`. */
@@ -116,6 +122,6 @@ export class OpeningRangeVolumeService {
   static __resetForTests(): void {
     OpeningRangeVolumeService.cache = null;
     OpeningRangeVolumeService.lastFailureAt = 0;
-    OpeningRangeVolumeService.recordedDates.clear();
+    OpeningRangeVolumeService.recordedForDate = null;
   }
 }
