@@ -43,5 +43,15 @@ tagged all four BULLISH/MOMENTUM, but:
 
 Gap-and-go needs its own memo (entry, stop, target, alert template) before going live.
 
+**What the flag does and does not change (review 2026-12-07):**
+- **Telegram alerts are triggered only by `BREAKOUT`/`BREAKDOWN`** (`BreakoutWatcherService.evaluateKind`). `ORB_LONG`
+  and `ORB_SHORT` on their own never send an alert, with or without this flag.
+- **Turning the flag on changes:**
+  - the ORB signals shown in the scanner;
+  - the ORB trade setup (entry at the OR high or low, stop near the OR midpoint);
+  - the entry, stop and staleness checks of an alert, when a CPR breakout fires on an ORB row.
+- **ORB-only alerts need a separate owner decision.** They would need the watcher to treat ORB_* as triggers, plus a
+  claim key and cooldown for them.
+
 ## 4. Not changed
 Scoring weights, the STALE_SETUP penalty, pace volume (stays off), BTST/STBT, and live alerts for gap-and-go.

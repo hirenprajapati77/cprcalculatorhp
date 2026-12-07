@@ -446,7 +446,9 @@ export function expectedVolumeFraction(minuteOfDay: number): number {
   const progress = sessionProgress(minuteOfDay);
   if (progress === null) return 1.0;
 
-  // Smooth U-curve: continuous from 09:15, no step discontinuity at 09:30.
+  // Two linear segments (not a U-curve): continuous from 09:15, no step at 09:30. Against the empirical
+  // v2 curve (src/lib/volume-curve-v2.ts) it under-states early volume (~0.05 vs ~0.13 at 09:35), so the v1
+  // pace ratio is inflated ~2.5x in the first half hour. Reason FEATURE_PACE_VOLUME stays off.
   const floor = 0.05;          // expected fraction at session open (09:15 IST)
   const middayFraction = 0.48; // expected fraction at session midpoint (~12:22 IST)
   const middayProgress = 0.50; // progress at midpoint

@@ -43,3 +43,12 @@ Cohorts per symbol + date + direction: `both`, `v1_only`, `v2_only`; outcomes ar
 close back inside the breakout level (LONG: close <= TC, SHORT: close >= BC). Every logged event is a signal the live
 system did not take. `v1_only` (current curve confirms, empirical curve does not) is the key row. Lines written before
 curve v2 shipped lack `gainedV2` and are ignored. Treat n < 30 as anecdotal and do not change the flag on < 10 sessions.
+
+## Other archived shadow tags (same pattern, same pre-flush step in `ops/deploy_extract.sh`)
+| Tag | Archive file | Cron (UTC) | Analysis |
+|---|---|---|---|
+| `[PaceShadow]` | `~/pace-shadow.log` | 10:35 | `scripts/analysis/pace-shadow-outcomes.ts` |
+| `[IntradaySetupShadow]` | `~/intraday-setup-shadow.log` | 10:40 | `scripts/analysis/intraday-setup-shadow-outcomes.ts` |
+| `[TargetGateShadow]` | `~/target-gate-shadow.log` | 10:45 | evidence for `BREAKOUT_TARGET_GATE_MODE=enforce` |
+
+`[IntradaySetupShadow]` and `[TargetGateShadow]` were not archived until 2026-12-07, so every deploy's `pm2 flush` erased them.

@@ -1,7 +1,7 @@
 /**
  * READ-ONLY. Score "[IntradaySetupShadow]" events (ORB with the opening-range volume gate, gap-and-go).
  *
- *   npx tsx scripts/analysis/intraday-setup-shadow-outcomes.ts /home/ubuntu/.pm2/logs/cpr-out.log [more...]
+ *   npx tsx scripts/analysis/intraday-setup-shadow-outcomes.ts /home/ubuntu/intraday-setup-shadow.log [more...]
  *
  * Outcome = close-to-trigger return (official bhavcopy close in DailyOhlcv, series EQ; after ~18:30 IST)
  * and false-break rate against the OR level. NOT a stop/target simulation and before costs.

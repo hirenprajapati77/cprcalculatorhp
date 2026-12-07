@@ -766,6 +766,78 @@ test('MarketService Fyers quote batch prefetch', async (t) => {
     }
   });
 
+  await t.test('REGRESSION (review 2026-12-07): Yahoo 15m bars from a previous session never become today\'s range', async () => {
+    const originalMode = env.MARKET_DATA_MODE;
+    const originalFetch = global.fetch;
+    const originalCacheGet = CacheService.get;
+    const originalCacheSet = CacheService.set;
+    const originalGetAccessToken = FyersAuthService.getAccessToken;
+    const originalGetCredentials = FyersAuthService.getCredentials;
+
+    (env as { MARKET_DATA_MODE: string }).MARKET_DATA_MODE = 'live';
+    CacheService.get = async () => null;
+    CacheService.set = async () => {};
+    FyersAuthService.getAccessToken = async () => 'fyers_test_token';
+    FyersAuthService.getCredentials = () => ({ appId: 'TESTAPP-100', secretId: 'x', redirectUrl: 'http://localhost' });
+
+    const { getISTDateString } = await import('../../lib/market-hours');
+    const today = getISTDateString();
+    const yesterdayBar = Date.parse('2026-07-21T10:00:00+05:30') / 1000;
+    const todayBar = Date.parse(`${today}T09:15:00+05:30`) / 1000;
+    const t1 = Date.UTC(2026, 6, 20) / 1000;
+    const t2 = Date.UTC(2026, 6, 21) / 1000;
+
+    const run = async (barTs: number) => {
+      global.fetch = async (input: string | URL | Request): Promise<Response> => {
+        const url = input.toString();
+        if (url.includes('api-t1.fyers.in')) {
+          return new Response(JSON.stringify({ s: 'error', code: 403, message: 'Permission denied' }), { status: 403 });
+        }
+        if (url.includes('interval=1d')) {
+          return new Response(JSON.stringify({ chart: { result: [{
+            meta: { regularMarketPrice: 123 },
+            timestamp: [t1, t2],
+            indicators: { quote: [{ open: [100, 110], high: [105, 125], low: [95, 108], close: [102, 120], volume: [1000, 2000] }] },
+          }] } }));
+        }
+        if (url.includes('interval=15m')) {
+          return new Response(JSON.stringify({ chart: { result: [{
+            meta: { regularMarketPrice: 123, regularMarketVolume: 9_999 },
+            timestamp: [barTs],
+            indicators: { quote: [{ open: [121], high: [140], low: [90], close: [123], volume: [500] }] },
+          }] } }));
+        }
+        return new Response('unexpected', { status: 500 });
+      };
+      return MarketService.getStockData('LTM', 'NSE');
+    };
+
+    try {
+      const stale = await run(yesterdayBar);
+      assert.ok(stale);
+      assert.strictEqual(stale!.sessionAggregated, false, 'previous-session bars are not today\'s session');
+      assert.notStrictEqual(stale!.rangeProvenance, 'INTRADAY_TODAY_BAR');
+      assert.strictEqual(stale!.high, 125, 'high not taken from yesterday\'s 15m bar');
+      assert.strictEqual(stale!.volume, 2000, 'meta volume of a previous session is not today\'s volume');
+      assert.strictEqual(stale!.candle15m ?? null, null, 'no 15m confirmation candle from a previous session');
+
+      const live = await run(todayBar);
+      assert.ok(live);
+      assert.strictEqual(live!.sessionAggregated, true);
+      assert.strictEqual(live!.rangeProvenance, 'INTRADAY_TODAY_BAR');
+      assert.strictEqual(live!.high, 140);
+      assert.strictEqual(live!.candle15m?.close, 123);
+    } finally {
+      MarketService.clearFyersPermissionBlock();
+      (env as { MARKET_DATA_MODE: string }).MARKET_DATA_MODE = originalMode;
+      global.fetch = originalFetch;
+      CacheService.get = originalCacheGet;
+      CacheService.set = originalCacheSet;
+      FyersAuthService.getAccessToken = originalGetAccessToken;
+      FyersAuthService.getCredentials = originalGetCredentials;
+    }
+  });
+
   await t.test('Task B5: degenerate avgVolume produces 0 consistently across Fyers and Yahoo fallback paths', async () => {
     const originalMode = env.MARKET_DATA_MODE;
     const originalFetch = global.fetch;
