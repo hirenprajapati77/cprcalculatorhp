@@ -20,8 +20,10 @@
 # F&O monthly universe drift check (1st of month at 15:30 IST = 10:00 UTC)
 0 10 1 * * curl -s -H "x-cron-secret: ${CRON_SECRET}" http://localhost:3000/api/cron/fno-universe-check >> /var/log/cpr-cron/fno-check.log 2>&1
 
-# Intraday auto-scan every 5 min during market hours (09:15–15:30 IST = 03:45–10:00 UTC, Mon-Fri)
-*/5 9-15 * * 1-5 curl -s -H "x-cron-secret: ${CRON_SECRET}" "http://localhost:3000/api/cron/auto-scan?universe=NIFTY_FNO" >> /var/log/cpr-cron/auto-scan.log 2>&1
+# Intraday auto-scan every 5 min during market hours (09:15–15:25 IST = 03:45–09:55 UTC, Mon-Fri).
+# Was "*/5 9-15" (IST hours in this UTC file = 14:30–21:25 IST): only 14:30–15:30 IST was inside market hours.
+45,50,55 3 * * 1-5 curl -s -H "x-cron-secret: ${CRON_SECRET}" "http://localhost:3000/api/cron/auto-scan?universe=NIFTY_FNO" >> /var/log/cpr-cron/auto-scan.log 2>&1
+*/5 4-9 * * 1-5 curl -s -H "x-cron-secret: ${CRON_SECRET}" "http://localhost:3000/api/cron/auto-scan?universe=NIFTY_FNO" >> /var/log/cpr-cron/auto-scan.log 2>&1
 
 # Earnings calendar populate (14:15 IST = 08:45 UTC, Mon-Fri)
 45 8 * * 1-5 curl -s -H "x-cron-secret: ${CRON_SECRET}" http://localhost:3000/api/cron/earnings-populate >> /var/log/cpr-cron/earnings-populate.log 2>&1
@@ -45,3 +47,12 @@
 # Archive [PaceShadow] lines (same pattern, 16:05 IST = 10:35 UTC, Mon-Fri) into ~/pace-shadow.log. Pre-v2 lines (no gainedV2)
 # are kept but ignored by scripts/analysis/pace-shadow-outcomes.ts. See ops/ORB_EVENT_ARCHIVE.md.
 35 10 * * 1-5 ( { cat /home/ubuntu/pace-shadow.log 2>/dev/null; zgrep -h '\[PaceShadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/pace-shadow.tmp && mv /home/ubuntu/pace-shadow.tmp /home/ubuntu/pace-shadow.log ) >> /var/log/cpr-cron/pace-shadow-archive.log 2>&1
+
+# Archive [IntradaySetupShadow] (ORB RVOL + gap-and-go, #365) and [TargetGateShadow] (#349) lines (16:10 / 16:15 IST =
+# 10:40 / 10:45 UTC, Mon-Fri). Evidence for FEATURE_ORB_RVOL and BREAKOUT_TARGET_GATE_MODE=enforce. See ops/ORB_EVENT_ARCHIVE.md.
+40 10 * * 1-5 ( { cat /home/ubuntu/intraday-setup-shadow.log 2>/dev/null; zgrep -h '\[IntradaySetupShadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/intraday-setup-shadow.tmp && mv /home/ubuntu/intraday-setup-shadow.tmp /home/ubuntu/intraday-setup-shadow.log ) >> /var/log/cpr-cron/intraday-setup-archive.log 2>&1
+45 10 * * 1-5 ( { cat /home/ubuntu/target-gate-shadow.log 2>/dev/null; zgrep -h '\[TargetGateShadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/target-gate-shadow.tmp && mv /home/ubuntu/target-gate-shadow.tmp /home/ubuntu/target-gate-shadow.log ) >> /var/log/cpr-cron/target-gate-archive.log 2>&1
+
+# Archive [OvernightScoreV2Shadow] lines (16:20 IST = 10:50 UTC, Mon-Fri) into ~/overnight-v2-shadow.log: shadow
+# re-weighted BTST/STBT score logged next to the live one. See docs/decisions/signal-quality-2026-12-07.md.
+50 10 * * 1-5 ( { cat /home/ubuntu/overnight-v2-shadow.log 2>/dev/null; zgrep -h '\[OvernightScoreV2Shadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/overnight-v2-shadow.tmp && mv /home/ubuntu/overnight-v2-shadow.tmp /home/ubuntu/overnight-v2-shadow.log ) >> /var/log/cpr-cron/overnight-v2-archive.log 2>&1

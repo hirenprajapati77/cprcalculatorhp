@@ -10,6 +10,7 @@ import { EventCalendarService } from './overnight/event.service';
 import { DatabaseCircuitBreaker } from '@/lib/circuit-breaker';
 import { VolumeTelemetryService } from './retention/volume-telemetry.service';
 import { OpeningRangeVolumeService } from './opening-range-volume.service';
+import { SignalEventService } from './signal-event.service';
 
 // Removed module-level PERSISTENT_FAILURES Map, using CacheService instead
 
@@ -261,6 +262,14 @@ export class ScannerController {
 
     // Rank the stocks using the RankingService
     const ranked = RankingService.rankStocks(rawResults);
+
+    // First firing of each live intraday signal (time, price, plan) for validation against stored bars.
+    // Trading days only: a weekend/holiday UI refresh inside these clock hours would record stale rows.
+    if (currentMin >= 555 && currentMin <= 930 && getISTTime(new Date()).isTradingDay) {
+      void SignalEventService.record(ranked, today, currentMin).catch((err) => {
+        console.warn('[ScannerController] Signal event record failed:', err instanceof Error ? err.message : err);
+      });
+    }
 
     // Tag SECTOR_DIVERGENCE before the score gate/persist so it's always visible
     // in the UI and baked into signalSummary for downstream alert/journal gating.

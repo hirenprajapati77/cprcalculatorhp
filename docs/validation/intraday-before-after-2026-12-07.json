@@ -1,0 +1,374 @@
+{
+ "generatedAt": "2026-12-07",
+ "source": "scripts/validation/intraday-replay.browser.ts (Yahoo 5m bars, 60 sessions, 212 F&O symbols); engine src/lib/intraday-replay.ts",
+ "window": {
+  "from": "2026-09-08",
+  "to": "2026-12-07",
+  "sessions": 60,
+  "design": "2026-09-08..2026-10-30 (36 sessions)",
+  "holdout": "2026-11-02..2026-12-07 (24 sessions)"
+ },
+ "costRoundTripPct": 0.12,
+ "exit": "stop / target / 15:15 bar close",
+ "configs": {
+  "BEFORE": {
+   "desc": "production today: full-day raw volume gate, limit entry at CPR level",
+   "trades": 151,
+   "noFill": 404,
+   "winRate": 41.7,
+   "meanNetPct": -0.036,
+   "ci95": [
+    -0.157,
+    0.084
+   ],
+   "pf": 0.88,
+   "medianFireIST": "14:40"
+  },
+  "BEFORE_MKT": {
+   "desc": "production gate, market entry at signal",
+   "trades": 555,
+   "winRate": 38.9,
+   "meanNetPct": -0.123,
+   "ci95": [
+    -0.181,
+    -0.066
+   ],
+   "pf": 0.58
+  },
+  "FIX1": {
+   "desc": "time-of-day RVOL gate only",
+   "trades": 3122,
+   "noFill": 2450,
+   "winRate": 37.9,
+   "meanNetPct": -0.092,
+   "ci95": [
+    -0.123,
+    -0.061
+   ],
+   "pf": 0.77
+  },
+  "FIX2": {
+   "desc": "realistic entry only",
+   "trades": 729,
+   "winRate": 36.8,
+   "meanNetPct": -0.132,
+   "ci95": [
+    -0.185,
+    -0.079
+   ],
+   "pf": 0.6
+  },
+  "AFTER": {
+   "desc": "time-of-day gate + realistic entry",
+   "trades": 7452,
+   "winRate": 44.3,
+   "meanNetPct": -0.039,
+   "ci95": [
+    -0.067,
+    -0.012
+   ],
+   "pf": 0.92,
+   "medianFireIST": "10:00"
+  }
+ },
+ "preRegisteredFilters": {
+  "rule": "beat BEFORE in design (-0.057) AND holdout (+0.006) AND be positive in holdout",
+  "results": {
+   "BEFORE": {
+    "NONE": {
+     "DESIGN": {
+      "n": 101,
+      "win": 38.614,
+      "mean": -0.057,
+      "ci": [
+       -0.213,
+       0.108
+      ],
+      "pf": 0.839
+     },
+     "HOLDOUT": {
+      "n": 50,
+      "win": 48,
+      "mean": 0.006,
+      "ci": [
+       -0.151,
+       0.16
+      ],
+      "pf": 1.027
+     }
+    },
+    "NARROW_CPR": {
+     "DESIGN": {
+      "n": 36,
+      "win": 52.778,
+      "mean": 0.191,
+      "ci": [
+       -0.055,
+       0.483
+      ],
+      "pf": 1.846
+     },
+     "HOLDOUT": {
+      "n": 23,
+      "win": 43.478,
+      "mean": 0.012,
+      "ci": [
+       -0.2,
+       0.236
+      ],
+      "pf": 1.06
+     }
+    },
+    "NIFTY_ALIGNED": {
+     "DESIGN": {
+      "n": 56,
+      "win": 39.286,
+      "mean": 0.009,
+      "ci": [
+       -0.231,
+       0.266
+      ],
+      "pf": 1.025
+     },
+     "HOLDOUT": {
+      "n": 30,
+      "win": 50,
+      "mean": -0.045,
+      "ci": [
+       -0.239,
+       0.151
+      ],
+      "pf": 0.816
+     }
+    },
+    "RVOL_2_5": {
+     "DESIGN": {
+      "n": 11,
+      "win": 27.273,
+      "mean": -0.142,
+      "ci": [
+       -0.565,
+       0.347
+      ],
+      "pf": 0.637
+     },
+     "HOLDOUT": {
+      "n": 1,
+      "win": 100,
+      "mean": 0.088,
+      "ci": [
+       0.088,
+       0.088
+      ],
+      "pf": null
+     }
+    },
+    "BEFORE_1100": {
+     "DESIGN": {
+      "n": 8,
+      "win": 50,
+      "mean": 0.425,
+      "ci": [
+       -0.318,
+       1.31
+      ],
+      "pf": 2.633
+     },
+     "HOLDOUT": {
+      "n": 2,
+      "win": 50,
+      "mean": 0.341,
+      "ci": [
+       -0.62,
+       1.303
+      ],
+      "pf": 2.101
+     }
+    }
+   },
+   "AFTER": {
+    "NONE": {
+     "DESIGN": {
+      "n": 4481,
+      "win": 44.544,
+      "mean": -0.036,
+      "ci": [
+       -0.071,
+       0
+      ],
+      "pf": 0.928
+     },
+     "HOLDOUT": {
+      "n": 2971,
+      "win": 43.857,
+      "mean": -0.043,
+      "ci": [
+       -0.09,
+       0.001
+      ],
+      "pf": 0.914
+     }
+    },
+    "NARROW_CPR": {
+     "DESIGN": {
+      "n": 2137,
+      "win": 47.029,
+      "mean": 0.024,
+      "ci": [
+       -0.026,
+       0.079
+      ],
+      "pf": 1.052
+     },
+     "HOLDOUT": {
+      "n": 1440,
+      "win": 42.778,
+      "mean": -0.043,
+      "ci": [
+       -0.103,
+       0.015
+      ],
+      "pf": 0.912
+     }
+    },
+    "NIFTY_ALIGNED": {
+     "DESIGN": {
+      "n": 2853,
+      "win": 47.634,
+      "mean": 0.024,
+      "ci": [
+       -0.019,
+       0.067
+      ],
+      "pf": 1.051
+     },
+     "HOLDOUT": {
+      "n": 1883,
+      "win": 46.681,
+      "mean": 0.031,
+      "ci": [
+       -0.025,
+       0.088
+      ],
+      "pf": 1.066
+     }
+    },
+    "RVOL_2_5": {
+     "DESIGN": {
+      "n": 1016,
+      "win": 44.488,
+      "mean": -0.028,
+      "ci": [
+       -0.105,
+       0.055
+      ],
+      "pf": 0.952
+     },
+     "HOLDOUT": {
+      "n": 720,
+      "win": 45.417,
+      "mean": 0,
+      "ci": [
+       -0.106,
+       0.101
+      ],
+      "pf": 1
+     }
+    },
+    "BEFORE_1100": {
+     "DESIGN": {
+      "n": 2925,
+      "win": 45.504,
+      "mean": -0.017,
+      "ci": [
+       -0.065,
+       0.031
+      ],
+      "pf": 0.969
+     },
+     "HOLDOUT": {
+      "n": 2092,
+      "win": 45.268,
+      "mean": -0.016,
+      "ci": [
+       -0.074,
+       0.041
+      ],
+      "pf": 0.971
+     }
+    }
+   },
+   "EXPLORATORY_AFTER": {
+    "NIFTY_AND_NARROW": {
+     "DESIGN": {
+      "n": 1386,
+      "win": 51.371,
+      "mean": 0.123,
+      "ci": [
+       0.059,
+       0.185
+      ],
+      "pf": 1.295
+     },
+     "HOLDOUT": {
+      "n": 897,
+      "win": 48.161,
+      "mean": 0.061,
+      "ci": [
+       -0.013,
+       0.141
+      ],
+      "pf": 1.14
+     }
+    },
+    "NIFTY_AND_RVOL25": {
+     "DESIGN": {
+      "n": 630,
+      "win": 46.667,
+      "mean": 0.011,
+      "ci": [
+       -0.098,
+       0.119
+      ],
+      "pf": 1.019
+     },
+     "HOLDOUT": {
+      "n": 442,
+      "win": 48.643,
+      "mean": 0.114,
+      "ci": [
+       -0.016,
+       0.24
+      ],
+      "pf": 1.226
+     }
+    },
+    "NIFTY_AND_EARLY": {
+     "DESIGN": {
+      "n": 1867,
+      "win": 47.884,
+      "mean": 0.024,
+      "ci": [
+       -0.037,
+       0.083
+      ],
+      "pf": 1.046
+     },
+     "HOLDOUT": {
+      "n": 1355,
+      "win": 48.192,
+      "mean": 0.061,
+      "ci": [
+       -0.012,
+       0.138
+      ],
+      "pf": 1.118
+     }
+    }
+   }
+  },
+  "passed": [
+   "AFTER+NIFTY_ALIGNED"
+  ]
+ }
+}

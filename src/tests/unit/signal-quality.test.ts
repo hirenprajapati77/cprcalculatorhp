@@ -67,21 +67,50 @@ describe('SignalQualityService (Tier 2 coverage)', () => {
     assert.equal(res.relativeStrength, 5.2);
   });
 
-  it('classifies SHORT setup in BEAR regime with high liquidity as TRADEABLE', () => {
-    const res = SignalQualityService.evaluateSignal(
-      baseStock,
-      'SHORT',
-      30,
-      80,
-      bearRegime,
-      100,
-      lowEventRisk,
-      lowEventRisk
-    );
+  it('classifies SHORT setup in BEAR regime with high liquidity as TRADEABLE when STBT_TRADEABLE=true', () => {
+    const prev = process.env.STBT_TRADEABLE;
+    process.env.STBT_TRADEABLE = 'true';
+    try {
+      const res = SignalQualityService.evaluateSignal(
+        baseStock,
+        'SHORT',
+        30,
+        80,
+        bearRegime,
+        100,
+        lowEventRisk,
+        lowEventRisk
+      );
+      assert.equal(res.qualityBucket, 'TRADEABLE');
+      assert.equal(res.regimeFit, 100);
+      assert.equal(res.conflictConfidence, 50);
+    } finally {
+      if (prev === undefined) delete process.env.STBT_TRADEABLE;
+      else process.env.STBT_TRADEABLE = prev;
+    }
+  });
 
-    assert.equal(res.qualityBucket, 'TRADEABLE');
-    assert.equal(res.regimeFit, 100);
-    assert.equal(res.conflictConfidence, 50);
+  it('keeps STBT (SHORT) on WATCHLIST by default even in BEAR regime (owner decision 2026-12-07)', () => {
+    const prev = process.env.STBT_TRADEABLE;
+    delete process.env.STBT_TRADEABLE;
+    try {
+      const res = SignalQualityService.evaluateSignal(
+        baseStock,
+        'SHORT',
+        30,
+        80,
+        bearRegime,
+        100,
+        lowEventRisk,
+        lowEventRisk
+      );
+      assert.equal(res.qualityBucket, 'WATCHLIST');
+      assert.ok(res.reasons.includes('STBT_WATCHLIST_ONLY'));
+      const long = SignalQualityService.evaluateSignal(baseStock, 'LONG', 80, 30, bullRegime, 100, lowEventRisk, lowEventRisk);
+      assert.notEqual(long.qualityBucket, 'WATCHLIST', 'LONG path unaffected');
+    } finally {
+      if (prev !== undefined) process.env.STBT_TRADEABLE = prev;
+    }
   });
 
   it('classifies as LOW_QUALITY when history length is insufficient (< 15)', () => {

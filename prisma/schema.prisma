@@ -483,3 +483,42 @@ model OpeningRangeVolume {
   @@unique([symbol, date])
   @@index([date])
 }
+
+/// 5-minute OHLCV bars for one symbol and session (compact JSON array of [minuteOfDay, o, h, l, c, v]).
+/// Captured after the close from Fyers history; feeds the intraday replay validation and time-of-day volume baselines.
+model IntradayBars {
+  id         Int      @id @default(autoincrement())
+  symbol     String
+  date       String   // YYYY-MM-DD (IST)
+  resolution Int      // minutes (5)
+  bars       Json
+  source     String   // FYERS | FYERS_BACKFILL
+  createdAt  DateTime @default(now())
+
+  @@unique([symbol, date, resolution])
+  @@index([date])
+}
+
+/// First time a live intraday signal fired for a symbol and session, with the trade plan the system showed.
+/// One row per (symbol, date, signal, source); source LIVE = production scanner.
+model SignalEvent {
+  id             Int      @id @default(autoincrement())
+  symbol         String
+  date           String   // YYYY-MM-DD (IST)
+  signal         String   // BREAKOUT | BREAKDOWN | ORB_LONG | ORB_SHORT
+  source         String   // LIVE
+  minuteOfDay    Int
+  price          Float
+  entry          Float?
+  sl             Float?
+  target         Float?
+  score          Float?
+  volumeRatio    Float?
+  rawVolumeRatio Float?
+  setupType      String?
+  freshness      String?
+  createdAt      DateTime @default(now())
+
+  @@unique([symbol, date, signal, source])
+  @@index([date])
+}

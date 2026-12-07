@@ -130,11 +130,10 @@ describe('Volume Sourcing & Fallback Scenarios (Review Follow-up Section F)', ()
     }
   });
 
-  it('(3) Yahoo range=1d returning prior-session bars: verify current bar-date behavior', async () => {
-    // Finding verification:
-    // When Yahoo returns 15m bars whose timestamps belong to the prior trading session
-    // (e.g. before market open or on holidays), getStockData does not compare 15m bar
-    // timestamps against today's date. As a result, prior-session extremes are treated as today's session.
+  it('(3) Yahoo range=1d returning prior-session bars: they are NOT aggregated as today (fixed 2026-12-07)', async () => {
+    // Finding (#318, 2026-11-14): when Yahoo returns 15m bars whose timestamps belong to the prior trading
+    // session (before market open, holidays, stale responses), getStockData used to aggregate them as
+    // today's session. Fixed in the 2026-12-07 review: only bars stamped with today's IST date count.
     const originalMode = env.MARKET_DATA_MODE;
     const originalFetch = global.fetch;
     const originalCacheGet = CacheService.get;
@@ -205,15 +204,13 @@ describe('Volume Sourcing & Fallback Scenarios (Review Follow-up Section F)', ()
     try {
       const data = await MarketService.getStockData('RELIANCE', 'NSE');
       assert.ok(data);
-      // Documenting verified finding:
-      // In the current implementation, getStockData aggregates any valid OHLC returned by range=1d
-      // without checking if the bar timestamps match the current calendar date.
-      // Therefore sessionAggregated is true.
       assert.strictEqual(
         data!.sessionAggregated,
-        true,
-        'Finding: 15m session aggregation loop currently lacks bar-date timestamp guard and aggregates prior-session bars'
+        false,
+        'prior-session 15m bars must not be aggregated as today\'s session'
       );
+      assert.notStrictEqual(data!.rangeProvenance, 'INTRADAY_TODAY_BAR');
+      assert.strictEqual(data!.candle15m ?? null, null, 'no 15m confirmation candle from a prior session');
     } finally {
       MarketService.clearFyersPermissionBlock();
       (env as { MARKET_DATA_MODE: string }).MARKET_DATA_MODE = originalMode;

@@ -1377,8 +1377,21 @@ export class MarketService {
               let maxHigh = -Infinity;
               let firstOpen: number | null = null;
               let totalVolume15m = 0;
+              // Yahoo range=1d returns the LAST session: before 09:15, on holidays or on a stale response
+              // that is yesterday. Only bars stamped with today's IST date may feed today's session
+              // high/low/volume/VWAP (otherwise yesterday is labelled INTRADAY_TODAY_BAR and bypasses the
+              // STALE_RANGE_PROVENANCE quality gate). Bars without a timestamp keep the previous behaviour.
+              const isTodayBar15 = (i: number): boolean => {
+                const ts = rawTs15?.[i];
+                return !(typeof ts === 'number' && ts > 0) || getISTDateString(new Date(ts * 1000)) === todayStr;
+              };
+              let staleBars15 = 0;
 
               for (let i = 0; i < len15; i++) {
+                if (!isTodayBar15(i)) {
+                  staleBars15++;
+                  continue;
+                }
                 const h = quotes15.high[i];
                 const l = quotes15.low[i];
                 const c = quotes15.close[i];
@@ -1406,6 +1419,10 @@ export class MarketService {
                 vwap = sumPriceVol / sumVol;
               }
 
+              if (staleBars15 > 0 && !(Number.isFinite(maxHigh) && maxHigh > -Infinity)) {
+                // Only previous-session bars: meta volume is that session's too.
+                liveVolume = prevVolume;
+              }
               if (Number.isFinite(maxHigh) && maxHigh > -Infinity && Number.isFinite(minLow) && minLow < Infinity) {
                 liveHigh = maxHigh;
                 liveLow = minLow;
@@ -1421,7 +1438,8 @@ export class MarketService {
               let lastValidIdx = len15 - 1;
               while (
                 lastValidIdx >= 0 &&
-                (quotes15.close[lastValidIdx] === null ||
+                (!isTodayBar15(lastValidIdx) ||
+                  quotes15.close[lastValidIdx] === null ||
                   quotes15.close[lastValidIdx] === undefined ||
                   !Number.isFinite(quotes15.close[lastValidIdx] as number))
               ) {

@@ -1,0 +1,48 @@
+{
+ "capturedAt": "2026-12-07T14:41Z",
+ "source": "live /api/journal (option premium % per trade, net = after modelled charges)",
+ "CPR": {
+  "n": 41,
+  "winRate": 56.1,
+  "meanNetPct": 12.58,
+  "medianNetPct": 3.6,
+  "meanNet95CI": [
+   1.07,
+   24.93
+  ],
+  "profitFactor": 2.83
+ },
+ "BTST": {
+  "n": 94,
+  "winRate": 51.1,
+  "meanNetPct": 4.48,
+  "medianNetPct": 0.11,
+  "meanNet95CI": [
+   -2.18,
+   12.05
+  ],
+  "profitFactor": 1.59
+ },
+ "STBT": {
+  "n": 39,
+  "winRate": 33.3,
+  "meanNetPct": -3.7,
+  "medianNetPct": -3.75,
+  "meanNet95CI": [
+   -11.9,
+   5.72
+  ],
+  "profitFactor": 0.67
+ },
+ "ALL": {
+  "n": 174,
+  "winRate": 48.3,
+  "meanNetPct": 4.55,
+  "medianNetPct": -0.2,
+  "meanNet95CI": [
+   -0.3,
+   9.85
+  ],
+  "profitFactor": 1.55
+ }
+}
