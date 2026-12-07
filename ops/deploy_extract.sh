@@ -33,7 +33,7 @@ echo "=== Copying .env into standalone ==="
 sed -i 's/\r$//' $APP/.env 2>/dev/null || true
 cp $APP/.env $APP/.next/standalone/.env
 
-# Source DATABASE_URL, FEATURE_PACE_VOLUME, BREAKOUT_TARGET_GATE_MODE, MARKET_PROFILE and FEATURE_ORB_RVOL if not present
+# Source DATABASE_URL, FEATURE_PACE_VOLUME, BREAKOUT_TARGET_GATE_MODE, MARKET_PROFILE, FEATURE_ORB_RVOL and STBT_TRADEABLE if not present
 if [ -z "$DATABASE_URL" ] && [ -f "$APP/.env" ]; then
     export DATABASE_URL=$(grep '^DATABASE_URL=' $APP/.env | tr -d '\r' | cut -d '=' -f2- | sed -e 's/^"//' -e 's/"$//')
 fi
@@ -42,6 +42,7 @@ if [ -f "$APP/.env" ]; then
     export BREAKOUT_TARGET_GATE_MODE=$(grep '^BREAKOUT_TARGET_GATE_MODE=' $APP/.env | tr -d '\r' | cut -d '=' -f2- | sed -e 's/^"//' -e 's/"$//')
     export MARKET_PROFILE=$(grep '^MARKET_PROFILE=' $APP/.env | tr -d '\r' | cut -d '=' -f2- | sed -e 's/^"//' -e 's/"$//')
     export FEATURE_ORB_RVOL=$(grep '^FEATURE_ORB_RVOL=' $APP/.env | tr -d '\r' | cut -d '=' -f2- | sed -e 's/^"//' -e 's/"$//')
+    export STBT_TRADEABLE=$(grep '^STBT_TRADEABLE=' $APP/.env | tr -d '\r' | cut -d '=' -f2- | sed -e 's/^"//' -e 's/"$//')
 fi
 
 echo "=== Recording pre-deploy migration state ==="
@@ -88,12 +89,12 @@ if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
   cp /home/ubuntu/ecosystem.config.cjs "$APP/ops/ecosystem.config.cjs"
 fi
 
-# Telemetry lines ([OrbEvent], [PaceShadow], [IntradaySetupShadow], [TargetGateShadow]) live only in the PM2 out log until the 16:00/16:05 IST archive crons run.
+# Telemetry lines ([OrbEvent], [PaceShadow], [IntradaySetupShadow], [TargetGateShadow], [OvernightScoreV2Shadow]) live only in the PM2 out log until the 16:00-16:20 IST archive crons run.
 # Flushing first destroys them (a post-close deploy on 2026-11-27 emptied that day's ORB archive), so archive first.
 # Same idempotent merge as ops/crontab.example.txt; never fails the deploy.
 echo "=== Archiving telemetry lines before flushing PM2 logs ==="
 ARCH_HOME="${ARCH_HOME:-/home/ubuntu}"
-for spec in "OrbEvent:orb-events" "PaceShadow:pace-shadow" "IntradaySetupShadow:intraday-setup-shadow" "TargetGateShadow:target-gate-shadow"; do
+for spec in "OrbEvent:orb-events" "PaceShadow:pace-shadow" "IntradaySetupShadow:intraday-setup-shadow" "TargetGateShadow:target-gate-shadow" "OvernightScoreV2Shadow:overnight-v2-shadow"; do
   tag="${spec%%:*}"
   name="${spec#*:}"
   ( { cat "$ARCH_HOME/$name.log" 2>/dev/null; zgrep -h "\[$tag\]" "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null; } \

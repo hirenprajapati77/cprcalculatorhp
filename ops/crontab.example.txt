@@ -52,3 +52,7 @@
 # 10:40 / 10:45 UTC, Mon-Fri). Evidence for FEATURE_ORB_RVOL and BREAKOUT_TARGET_GATE_MODE=enforce. See ops/ORB_EVENT_ARCHIVE.md.
 40 10 * * 1-5 ( { cat /home/ubuntu/intraday-setup-shadow.log 2>/dev/null; zgrep -h '\[IntradaySetupShadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/intraday-setup-shadow.tmp && mv /home/ubuntu/intraday-setup-shadow.tmp /home/ubuntu/intraday-setup-shadow.log ) >> /var/log/cpr-cron/intraday-setup-archive.log 2>&1
 45 10 * * 1-5 ( { cat /home/ubuntu/target-gate-shadow.log 2>/dev/null; zgrep -h '\[TargetGateShadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/target-gate-shadow.tmp && mv /home/ubuntu/target-gate-shadow.tmp /home/ubuntu/target-gate-shadow.log ) >> /var/log/cpr-cron/target-gate-archive.log 2>&1
+
+# Archive [OvernightScoreV2Shadow] lines (16:20 IST = 10:50 UTC, Mon-Fri) into ~/overnight-v2-shadow.log: shadow
+# re-weighted BTST/STBT score logged next to the live one. See docs/decisions/signal-quality-2026-12-07.md.
+50 10 * * 1-5 ( { cat /home/ubuntu/overnight-v2-shadow.log 2>/dev/null; zgrep -h '\[OvernightScoreV2Shadow\]' /home/ubuntu/.pm2/logs/cpr-platform-out*.log*; } | sort -u > /home/ubuntu/overnight-v2-shadow.tmp && mv /home/ubuntu/overnight-v2-shadow.tmp /home/ubuntu/overnight-v2-shadow.log ) >> /var/log/cpr-cron/overnight-v2-archive.log 2>&1

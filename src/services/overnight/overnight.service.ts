@@ -1,3 +1,5 @@
+import { overnightScoreV2 } from '@/lib/overnight-score-v2';
+
 import { env } from '@/config/env';
 /**
  * ADVANCED ENGINE — authoritative for live UI (/api/btst adapter), Telegram
@@ -38,6 +40,9 @@ import {
   formatOvernightScanMetricsSummary,
   type OvernightScanMetrics,
 } from './overnight-scan-metrics';
+
+/** One [OvernightScoreV2Shadow] line per date + symbol + direction per process. */
+const overnightV2Logged = new Set<string>();
 
 const logger = console;
 
@@ -765,6 +770,24 @@ export class OvernightService {
             relativeStrength: quality.relativeStrength,
             regimeSnapshot: JSON.stringify(regime),
           });
+          if (finalSig.scoreBreakdown && !overnightV2Logged.has(`${dateStr}:${stock.symbol}:${finalDir}`)) {
+            // SHADOW: re-weighted score next to the live one (no decision uses it). grep "[OvernightScoreV2Shadow]".
+            overnightV2Logged.add(`${dateStr}:${stock.symbol}:${finalDir}`);
+            if (overnightV2Logged.size > 5000) overnightV2Logged.clear();
+            console.info(
+              '[OvernightScoreV2Shadow] ' +
+                JSON.stringify({
+                  date: dateStr,
+                  symbol: stock.symbol,
+                  direction: finalDir,
+                  scoreV1: finalSig.score,
+                  scoreV2: overnightScoreV2(finalSig.scoreBreakdown, finalDir),
+                  classificationV1: finalCls,
+                  qualityBucket: quality.qualityBucket,
+                  ltp: fullStock.ltp,
+                })
+            );
+          }
           if (finalSig.scoreBreakdown) {
             scoreBreakdownBySymbol.set(`${stock.symbol}:${finalDir}`, finalSig.scoreBreakdown);
             scoreBreakdownBySymbol.set(stock.symbol, finalSig.scoreBreakdown);

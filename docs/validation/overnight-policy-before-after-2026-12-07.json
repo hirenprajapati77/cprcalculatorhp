@@ -1,0 +1,792 @@
+{
+ "generatedAt": "2026-12-07T15:12:16.611Z",
+ "symbols": 211,
+ "observations": 1020300,
+ "costPerTradePct": 0.116,
+ "exit": "next open",
+ "selection": "top 5 per day and direction",
+ "periods": {
+  "2016-2023 (pre-audit)": {
+   "BEFORE": {
+    "BTST": {
+     "trades": 6368,
+     "days": 1286,
+     "winRate": 60.192,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.162,
+      0.218
+     ],
+     "profitFactor": 1.87,
+     "sumNetPct": 1212.056,
+     "worstDayPct": -7.627
+    },
+    "STBT": {
+     "trades": 3388,
+     "days": 694,
+     "winRate": 27.804,
+     "meanNetPct": -0.24,
+     "meanNet95CI": [
+      -0.287,
+      -0.193
+     ],
+     "profitFactor": 0.568,
+     "sumNetPct": -811.606,
+     "worstDayPct": -5.646
+    },
+    "ALL": {
+     "trades": 9756,
+     "days": 1979,
+     "winRate": 48.944,
+     "meanNetPct": 0.041,
+     "meanNet95CI": [
+      0.016,
+      0.066
+     ],
+     "profitFactor": 1.122,
+     "sumNetPct": 400.449,
+     "worstDayPct": -7.627
+    }
+   },
+   "AFTER": {
+    "BTST": {
+     "trades": 6368,
+     "days": 1286,
+     "winRate": 60.192,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.162,
+      0.218
+     ],
+     "profitFactor": 1.87,
+     "sumNetPct": 1212.056,
+     "worstDayPct": -7.627
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 6368,
+     "days": 1286,
+     "winRate": 60.192,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.162,
+      0.218
+     ],
+     "profitFactor": 1.87,
+     "sumNetPct": 1212.056,
+     "worstDayPct": -7.627
+    }
+   },
+   "V2_SHADOW": {
+    "BTST": {
+     "trades": 6183,
+     "days": 1279,
+     "winRate": 62.801,
+     "meanNetPct": 0.312,
+     "meanNet95CI": [
+      0.273,
+      0.349
+     ],
+     "profitFactor": 2.261,
+     "sumNetPct": 1926.897,
+     "worstDayPct": -12.643
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 6183,
+     "days": 1279,
+     "winRate": 62.801,
+     "meanNetPct": 0.312,
+     "meanNet95CI": [
+      0.273,
+      0.349
+     ],
+     "profitFactor": 2.261,
+     "sumNetPct": 1926.897,
+     "worstDayPct": -12.643
+    }
+   },
+   "SMA50_GATE": {
+    "BTST": {
+     "trades": 5803,
+     "days": 1172,
+     "winRate": 60.09,
+     "meanNetPct": 0.181,
+     "meanNet95CI": [
+      0.153,
+      0.209
+     ],
+     "profitFactor": 1.83,
+     "sumNetPct": 1052.84,
+     "worstDayPct": -7.627
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 5803,
+     "days": 1172,
+     "winRate": 60.09,
+     "meanNetPct": 0.181,
+     "meanNet95CI": [
+      0.153,
+      0.209
+     ],
+     "profitFactor": 1.83,
+     "sumNetPct": 1052.84,
+     "worstDayPct": -7.627
+    }
+   }
+  },
+  "2024-2025": {
+   "BEFORE": {
+    "BTST": {
+     "trades": 1523,
+     "days": 310,
+     "winRate": 59.619,
+     "meanNetPct": 0.193,
+     "meanNet95CI": [
+      0.146,
+      0.243
+     ],
+     "profitFactor": 1.995,
+     "sumNetPct": 293.553,
+     "worstDayPct": -3.215
+    },
+    "STBT": {
+     "trades": 913,
+     "days": 187,
+     "winRate": 27.601,
+     "meanNetPct": -0.266,
+     "meanNet95CI": [
+      -0.344,
+      -0.183
+     ],
+     "profitFactor": 0.444,
+     "sumNetPct": -242.97,
+     "worstDayPct": -3.397
+    },
+    "ALL": {
+     "trades": 2436,
+     "days": 497,
+     "winRate": 47.619,
+     "meanNetPct": 0.021,
+     "meanNet95CI": [
+      -0.025,
+      0.065
+     ],
+     "profitFactor": 1.069,
+     "sumNetPct": 50.583,
+     "worstDayPct": -3.397
+    }
+   },
+   "AFTER": {
+    "BTST": {
+     "trades": 1523,
+     "days": 310,
+     "winRate": 59.619,
+     "meanNetPct": 0.193,
+     "meanNet95CI": [
+      0.146,
+      0.243
+     ],
+     "profitFactor": 1.995,
+     "sumNetPct": 293.553,
+     "worstDayPct": -3.215
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 1523,
+     "days": 310,
+     "winRate": 59.619,
+     "meanNetPct": 0.193,
+     "meanNet95CI": [
+      0.146,
+      0.243
+     ],
+     "profitFactor": 1.995,
+     "sumNetPct": 293.553,
+     "worstDayPct": -3.215
+    }
+   },
+   "V2_SHADOW": {
+    "BTST": {
+     "trades": 1482,
+     "days": 307,
+     "winRate": 59.717,
+     "meanNetPct": 0.274,
+     "meanNet95CI": [
+      0.218,
+      0.329
+     ],
+     "profitFactor": 2.32,
+     "sumNetPct": 405.335,
+     "worstDayPct": -2.325
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 1482,
+     "days": 307,
+     "winRate": 59.717,
+     "meanNetPct": 0.274,
+     "meanNet95CI": [
+      0.218,
+      0.329
+     ],
+     "profitFactor": 2.32,
+     "sumNetPct": 405.335,
+     "worstDayPct": -2.325
+    }
+   },
+   "SMA50_GATE": {
+    "BTST": {
+     "trades": 1404,
+     "days": 286,
+     "winRate": 59.259,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.138,
+      0.242
+     ],
+     "profitFactor": 1.951,
+     "sumNetPct": 266.394,
+     "worstDayPct": -3.215
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 1404,
+     "days": 286,
+     "winRate": 59.259,
+     "meanNetPct": 0.19,
+     "meanNet95CI": [
+      0.138,
+      0.242
+     ],
+     "profitFactor": 1.951,
+     "sumNetPct": 266.394,
+     "worstDayPct": -3.215
+    }
+   }
+  },
+  "2026 to 13 Nov (audited)": {
+   "BEFORE": {
+    "BTST": {
+     "trades": 463,
+     "days": 93,
+     "winRate": 49.028,
+     "meanNetPct": 0.069,
+     "meanNet95CI": [
+      -0.007,
+      0.14
+     ],
+     "profitFactor": 1.289,
+     "sumNetPct": 31.761,
+     "worstDayPct": -2.677
+    },
+    "STBT": {
+     "trades": 583,
+     "days": 122,
+     "winRate": 35.849,
+     "meanNetPct": -0.176,
+     "meanNet95CI": [
+      -0.262,
+      -0.091
+     ],
+     "profitFactor": 0.598,
+     "sumNetPct": -102.764,
+     "worstDayPct": -4.666
+    },
+    "ALL": {
+     "trades": 1046,
+     "days": 215,
+     "winRate": 41.683,
+     "meanNetPct": -0.068,
+     "meanNet95CI": [
+      -0.125,
+      -0.009
+     ],
+     "profitFactor": 0.806,
+     "sumNetPct": -71.003,
+     "worstDayPct": -4.666
+    }
+   },
+   "AFTER": {
+    "BTST": {
+     "trades": 463,
+     "days": 93,
+     "winRate": 49.028,
+     "meanNetPct": 0.069,
+     "meanNet95CI": [
+      -0.007,
+      0.14
+     ],
+     "profitFactor": 1.289,
+     "sumNetPct": 31.761,
+     "worstDayPct": -2.677
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 463,
+     "days": 93,
+     "winRate": 49.028,
+     "meanNetPct": 0.069,
+     "meanNet95CI": [
+      -0.007,
+      0.14
+     ],
+     "profitFactor": 1.289,
+     "sumNetPct": 31.761,
+     "worstDayPct": -2.677
+    }
+   },
+   "V2_SHADOW": {
+    "BTST": {
+     "trades": 449,
+     "days": 92,
+     "winRate": 55.457,
+     "meanNetPct": 0.001,
+     "meanNet95CI": [
+      -0.32,
+      0.218
+     ],
+     "profitFactor": 1.003,
+     "sumNetPct": 0.616,
+     "worstDayPct": -12.798
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 449,
+     "days": 92,
+     "winRate": 55.457,
+     "meanNetPct": 0.001,
+     "meanNet95CI": [
+      -0.32,
+      0.218
+     ],
+     "profitFactor": 1.003,
+     "sumNetPct": 0.616,
+     "worstDayPct": -12.798
+    }
+   },
+   "SMA50_GATE": {
+    "BTST": {
+     "trades": 335,
+     "days": 67,
+     "winRate": 45.97,
+     "meanNetPct": 0.034,
+     "meanNet95CI": [
+      -0.048,
+      0.111
+     ],
+     "profitFactor": 1.144,
+     "sumNetPct": 11.536,
+     "worstDayPct": -1.271
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 335,
+     "days": 67,
+     "winRate": 45.97,
+     "meanNetPct": 0.034,
+     "meanNet95CI": [
+      -0.048,
+      0.111
+     ],
+     "profitFactor": 1.144,
+     "sumNetPct": 11.536,
+     "worstDayPct": -1.271
+    }
+   }
+  },
+  "14 Nov-4 Dec 2026 (unseen)": {
+   "BEFORE": {
+    "BTST": {
+     "trades": 65,
+     "days": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.01,
+      0.315
+     ],
+     "profitFactor": 2.013,
+     "sumNetPct": 9.771,
+     "worstDayPct": -0.427
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 65,
+     "days": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.01,
+      0.315
+     ],
+     "profitFactor": 2.013,
+     "sumNetPct": 9.771,
+     "worstDayPct": -0.427
+    }
+   },
+   "AFTER": {
+    "BTST": {
+     "trades": 65,
+     "days": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.01,
+      0.315
+     ],
+     "profitFactor": 2.013,
+     "sumNetPct": 9.771,
+     "worstDayPct": -0.427
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 65,
+     "days": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.01,
+      0.315
+     ],
+     "profitFactor": 2.013,
+     "sumNetPct": 9.771,
+     "worstDayPct": -0.427
+    }
+   },
+   "V2_SHADOW": {
+    "BTST": {
+     "trades": 62,
+     "days": 13,
+     "winRate": 54.839,
+     "meanNetPct": 0.199,
+     "meanNet95CI": [
+      -0.018,
+      0.455
+     ],
+     "profitFactor": 2.136,
+     "sumNetPct": 12.366,
+     "worstDayPct": -0.413
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 62,
+     "days": 13,
+     "winRate": 54.839,
+     "meanNetPct": 0.199,
+     "meanNet95CI": [
+      -0.018,
+      0.455
+     ],
+     "profitFactor": 2.136,
+     "sumNetPct": 12.366,
+     "worstDayPct": -0.413
+    }
+   },
+   "SMA50_GATE": {
+    "BTST": {
+     "trades": 65,
+     "days": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.01,
+      0.315
+     ],
+     "profitFactor": 2.013,
+     "sumNetPct": 9.771,
+     "worstDayPct": -0.427
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 65,
+     "days": 13,
+     "winRate": 47.692,
+     "meanNetPct": 0.15,
+     "meanNet95CI": [
+      -0.01,
+      0.315
+     ],
+     "profitFactor": 2.013,
+     "sumNetPct": 9.771,
+     "worstDayPct": -0.427
+    }
+   }
+  },
+  "60-day window 8 Sep-4 Dec 2026": {
+   "BEFORE": {
+    "BTST": {
+     "trades": 135,
+     "days": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.175,
+     "meanNet95CI": [
+      0.054,
+      0.3
+     ],
+     "profitFactor": 1.977,
+     "sumNetPct": 23.658,
+     "worstDayPct": -1.271
+    },
+    "STBT": {
+     "trades": 160,
+     "days": 32,
+     "winRate": 32.5,
+     "meanNetPct": -0.134,
+     "meanNet95CI": [
+      -0.215,
+      -0.051
+     ],
+     "profitFactor": 0.503,
+     "sumNetPct": -21.494,
+     "worstDayPct": -0.555
+    },
+    "ALL": {
+     "trades": 295,
+     "days": 59,
+     "winRate": 41.356,
+     "meanNetPct": 0.007,
+     "meanNet95CI": [
+      -0.067,
+      0.083
+     ],
+     "profitFactor": 1.032,
+     "sumNetPct": 2.164,
+     "worstDayPct": -1.271
+    }
+   },
+   "AFTER": {
+    "BTST": {
+     "trades": 135,
+     "days": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.175,
+     "meanNet95CI": [
+      0.054,
+      0.3
+     ],
+     "profitFactor": 1.977,
+     "sumNetPct": 23.658,
+     "worstDayPct": -1.271
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 135,
+     "days": 27,
+     "winRate": 51.852,
+     "meanNetPct": 0.175,
+     "meanNet95CI": [
+      0.054,
+      0.3
+     ],
+     "profitFactor": 1.977,
+     "sumNetPct": 23.658,
+     "worstDayPct": -1.271
+    }
+   },
+   "V2_SHADOW": {
+    "BTST": {
+     "trades": 127,
+     "days": 26,
+     "winRate": 54.331,
+     "meanNetPct": 0.174,
+     "meanNet95CI": [
+      -0.041,
+      0.386
+     ],
+     "profitFactor": 1.672,
+     "sumNetPct": 22.045,
+     "worstDayPct": -1.171
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 127,
+     "days": 26,
+     "winRate": 54.331,
+     "meanNetPct": 0.174,
+     "meanNet95CI": [
+      -0.041,
+      0.386
+     ],
+     "profitFactor": 1.672,
+     "sumNetPct": 22.045,
+     "worstDayPct": -1.171
+    }
+   },
+   "SMA50_GATE": {
+    "BTST": {
+     "trades": 115,
+     "days": 23,
+     "winRate": 52.174,
+     "meanNetPct": 0.188,
+     "meanNet95CI": [
+      0.049,
+      0.326
+     ],
+     "profitFactor": 2.065,
+     "sumNetPct": 21.677,
+     "worstDayPct": -1.271
+    },
+    "STBT": {
+     "trades": 0,
+     "days": 0,
+     "winRate": null,
+     "meanNetPct": null,
+     "meanNet95CI": null,
+     "profitFactor": null,
+     "sumNetPct": 0,
+     "worstDayPct": null
+    },
+    "ALL": {
+     "trades": 115,
+     "days": 23,
+     "winRate": 52.174,
+     "meanNetPct": 0.188,
+     "meanNet95CI": [
+      0.049,
+      0.326
+     ],
+     "profitFactor": 2.065,
+     "sumNetPct": 21.677,
+     "worstDayPct": -1.271
+    }
+   }
+  }
+ }
+}

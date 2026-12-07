@@ -1,0 +1,122 @@
+import { prisma } from '@/lib/db';
+import { getISTDateString, getISTTime } from '@/lib/market-hours';
+import { getUniverseSymbolMeta } from '@/lib/scanner-session';
+import { FyersAuthService } from '@/services/fyers-auth.service';
+import { toFyersEquitySymbol } from '@/services/fyers-quotes-batch';
+import type { Bar5, SymbolDay } from '@/lib/intraday-replay';
+
+/** Compact stored bar: [minuteOfDay(bar start), open, high, low, close, volume]. */
+export type StoredBar = [number, number, number, number, number, number];
+
+/** Index series captured with the stock universe (alignment filters, regime). */
+export const INTRADAY_BAR_INDEXES = ['NIFTY', 'BANKNIFTY'] as const;
+const FYERS_PACE_MS = 250; // ~4 req/s, under the 5 req/s plan limit
+
+type FyersCandle = [number, number, number, number, number, number];
+
+/** Fyers 5m history candles → stored bars per IST date (session bars 09:15–15:25 only). */
+export function fyersCandlesToStoredBars(candles: FyersCandle[] | null | undefined): Map<string, StoredBar[]> {
+  const out = new Map<string, StoredBar[]>();
+  for (const row of candles ?? []) {
+    if (!Array.isArray(row) || row.length < 6) continue;
+    const [ts, o, h, l, c, v] = row;
+    if (![ts, o, h, l, c].every((x) => typeof x === 'number' && Number.isFinite(x)) || !(o > 0 && h > 0 && l > 0 && c > 0)) continue;
+    const t = getISTTime(new Date(ts * 1000));
+    if (t.totalMinutes < 555 || t.totalMinutes > 925) continue;
+    const list = out.get(t.dateString) ?? [];
+    list.push([t.totalMinutes, o, h, l, c, typeof v === 'number' && v > 0 ? v : 0]);
+    out.set(t.dateString, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => a[0] - b[0]);
+  return out;
+}
+
+export function storedToBars(stored: unknown): Bar5[] {
+  if (!Array.isArray(stored)) return [];
+  const bars: Bar5[] = [];
+  for (const r of stored) {
+    if (!Array.isArray(r) || r.length < 6) continue;
+    const [m, o, h, l, c, v] = r as number[];
+    if ([m, o, h, l, c, v].every((x) => typeof x === 'number' && Number.isFinite(x))) bars.push({ m: m!, o: o!, h: h!, l: l!, c: c!, v: v! });
+  }
+  return bars;
+}
+
+export function intradayBarSymbols(): string[] {
+  return [...new Set([...getUniverseSymbolMeta('NIFTY_FNO').map((m) => m.symbol.trim()), ...INTRADAY_BAR_INDEXES])];
+}
+
+export class IntradayBarsService {
+  /**
+   * Fetches Fyers 5m history for each symbol over [fromDate, toDate] and stores one row per symbol-day
+   * (idempotent: existing rows are kept). Read-only against Fyers. Returns counts; never throws on one symbol.
+   */
+  static async capture(
+    fromDate: string,
+    toDate: string,
+    opts: { symbols?: string[]; source?: string; deadlineMs?: number } = {}
+  ): Promise<{ success: boolean; symbols: number; rows: number; failed: number; reason?: string }> {
+    const token = await FyersAuthService.getAccessToken();
+    if (!token) return { success: false, symbols: 0, rows: 0, failed: 0, reason: 'no Fyers token' };
+    const { appId } = FyersAuthService.getCredentials();
+    const headers = { Authorization: `${appId}:${token}`, Accept: 'application/json' };
+    const symbols = opts.symbols ?? intradayBarSymbols();
+    const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : Infinity;
+    let rows = 0;
+    let failed = 0;
+    for (const symbol of symbols) {
+      if (Date.now() > deadline) break;
+      try {
+        const url =
+          'https://api-t1.fyers.in/data/history?' +
+          new URLSearchParams({
+            symbol: toFyersEquitySymbol(symbol, 'NSE'),
+            resolution: '5',
+            date_format: '1',
+            range_from: fromDate,
+            range_to: toDate,
+            cont_flag: '1',
+          }).toString();
+        const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+        if (res.status === 401) return { success: false, symbols: symbols.length, rows, failed: failed + 1, reason: 'Fyers 401' };
+        const body = (await res.json()) as { s?: string; candles?: FyersCandle[] };
+        if (body.s !== 'ok') {
+          failed++;
+          continue;
+        }
+        const byDate = fyersCandlesToStoredBars(body.candles);
+        const data = [...byDate.entries()]
+          .filter(([d, bars]) => d >= fromDate && d <= toDate && bars.length >= 10)
+          .map(([date, bars]) => ({ symbol, date, resolution: 5, bars, source: opts.source ?? 'FYERS' }));
+        if (data.length) rows += (await prisma.intradayBars.createMany({ data, skipDuplicates: true })).count;
+      } catch (err) {
+        failed++;
+        console.warn(`[IntradayBars] ${symbol}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      await new Promise((r) => setTimeout(r, FYERS_PACE_MS));
+    }
+    return { success: failed < symbols.length, symbols: symbols.length, rows, failed };
+  }
+
+  /** After-close daily capture of today's session (scheduler, 16:00–16:30 IST). */
+  static async captureToday(): Promise<{ success: boolean; symbols: number; rows: number; failed: number; reason?: string }> {
+    const today = getISTDateString();
+    return IntradayBarsService.capture(today, today, { deadlineMs: 170_000 });
+  }
+
+  /** Stored days per symbol in [fromDate, toDate], oldest first. */
+  static async load(symbols: string[], fromDate: string, toDate: string): Promise<Map<string, SymbolDay[]>> {
+    const rows = await prisma.intradayBars.findMany({
+      where: { symbol: { in: symbols }, resolution: 5, date: { gte: fromDate, lte: toDate } },
+      select: { symbol: true, date: true, bars: true },
+      orderBy: { date: 'asc' },
+    });
+    const out = new Map<string, SymbolDay[]>();
+    for (const r of rows) {
+      const list = out.get(r.symbol) ?? [];
+      list.push({ date: r.date, bars: storedToBars(r.bars) });
+      out.set(r.symbol, list);
+    }
+    return out;
+  }
+}

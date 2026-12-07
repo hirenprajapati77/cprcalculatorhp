@@ -1,3 +1,4 @@
+import { IntradayBarsService } from '@/services/intraday-bars.service';
 import {
   getISTDateString,
   getISTTime,
@@ -381,6 +382,18 @@ export function startMarketCronScheduler(): void {
           `journal-snapshot:${snapshotSlot}:${dateKey}`,
           () => runJournalSnapshotJob(snapshotSlot),
           `journal-snapshot-${snapshotSlot}`
+        );
+      }
+
+      // 16:00–16:30 IST — store today's 5-minute bars (Fyers history) for the intraday replay validation
+      // (scripts/validation/intraday-replay-server.ts). Read-only against Fyers, ~1 request per symbol.
+      if (istTime.hour === 16 && istTime.minute <= 30) {
+        await runClaimedJob(
+          `intraday-bars:${dateKey}`,
+          () => IntradayBarsService.captureToday(),
+          'intraday-bars',
+          true,
+          180_000
         );
       }
 
