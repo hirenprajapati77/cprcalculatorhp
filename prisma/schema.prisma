@@ -469,3 +469,17 @@ model VolumeTelemetry {
 }
 
 
+
+/// Opening-range (09:15-09:30 IST, first 15m candle) volume per symbol per session.
+/// Baseline for the like-for-like ORB volume gate (median of the last 10 sessions).
+model OpeningRangeVolume {
+  id        Int      @id @default(autoincrement())
+  symbol    String
+  date      String   // YYYY-MM-DD (IST)
+  volume    BigInt
+  source    String   // FYERS | YAHOO | FYERS_BACKFILL
+  createdAt DateTime @default(now())
+
+  @@unique([symbol, date])
+  @@index([date])
+}

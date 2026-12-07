@@ -17,6 +17,7 @@ import {
 import { calculateRSI, classifyRSI } from '@/lib/rsi';
 import { detectEmaCross } from '@/lib/ema';
 import { applyBreakoutSignals } from '@/lib/breakout-confirm';
+import { computeOrRvol, isOrbBreakoutRvol, isOrbRvolLive } from '@/lib/intraday-setups';
 import { evaluatePaceShadow, createShadowLogThrottle, type PaceShadowContext } from '@/lib/pace-shadow';
 
 // One [OrbEvent] per symbol+direction per day (cooldown longer than a session).
@@ -36,6 +37,8 @@ export interface SignalResult {
   volumeRatio: number;
   /** Pace shadow inputs (flag off, divergent volume, live session only). Logged by ScannerService. */
   paceShadow: PaceShadowContext | null;
+  /** Opening-range relative volume (null without an OR candle volume or a baseline). */
+  orRvol: number | null;
   /**
    * NOTE: this is a range-based proxy (pivot ± range*0.25), not a true Market Profile
    * Value Area derived from volume distribution. Do not treat vah/val/poc here as
@@ -403,15 +406,22 @@ export class SignalService {
       normalizedAsOfDate
     );
     const orbWindowOpen = isOrbWindowOpen(new Date(), normalizedAsOfDate);
+    // Opening-range relative volume (today's 09:15-09:30 volume / median of the stock's own last
+    // sessions). With FEATURE_ORB_RVOL=true it replaces the full-day volume ratio as the ORB gate
+    // (that ratio needs ~13x normal pace at 10:00). No baseline → legacy gate. Default: shadow only.
+    const orRvol = computeOrRvol(stock.openingCandle15m?.volume, stock.orVolumeBaseline);
+    const useOrbRvol = isOrbRvolLive() && orRvol !== null;
     const orbDirection = openingRange && orbWindowOpen
-      ? isOrbBreakout(
-          ltp,
-          openingRange.orHigh,
-          openingRange.orLow,
-          volumeRatio,
-          VOLUME_THRESHOLDS.BREAKOUT_RATIO,
-          rawVolumeRatio
-        )
+      ? useOrbRvol
+        ? isOrbBreakoutRvol(ltp, openingRange.orHigh, openingRange.orLow, orRvol)
+        : isOrbBreakout(
+            ltp,
+            openingRange.orHigh,
+            openingRange.orLow,
+            volumeRatio,
+            VOLUME_THRESHOLDS.BREAKOUT_RATIO,
+            rawVolumeRatio
+          )
       : null;
     if (orbDirection === 'LONG' && !signals.includes('ORB_LONG')) {
       signals.push('ORB_LONG');
@@ -548,6 +558,7 @@ export class SignalService {
       rawVolumeRatio,
       volumeRatio,
       paceShadow,
+      orRvol,
       moneyZone: { vah, val, poc },
     };
   }

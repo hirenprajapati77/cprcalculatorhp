@@ -164,3 +164,21 @@ export function parseFyers15mVwapAndCandle(
 
   return { vwap, candle15m: lastValid, openingCandle15m: firstValid };
 }
+
+/**
+ * Opening-range (09:15 IST 15m candle) volume per session date from multi-day Fyers 15m history.
+ * Used by scripts/backfill-opening-range-volume.ts to seed the ORB RVOL baseline.
+ */
+export function extractOpeningRangeVolumesByDate(
+  candles: FyersHistoryCandle[] | null | undefined
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const row of candles ?? []) {
+    if (!Array.isArray(row) || row.length < 6) continue;
+    const [ts, , , , , volume] = row;
+    if (typeof ts !== 'number' || !(typeof volume === 'number' && Number.isFinite(volume) && volume > 0)) continue;
+    const t = getISTTime(new Date(ts * 1000));
+    if (t.totalMinutes >= 555 && t.totalMinutes < 570 && !out.has(t.dateString)) out.set(t.dateString, volume);
+  }
+  return out;
+}

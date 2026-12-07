@@ -5,10 +5,11 @@ import { MarketService } from './market.service';
 import { ScannerService, ScannerSignalResult } from './scanner.service';
 import { RankingService } from './ranking.service';
 import { SectorRegimeService } from './sector-regime.service';
-import { getISTDateString, getISTTime } from '@/lib/market-hours';
+import { getISTDateString, getISTTime, OPENING_RANGE_COMPLETE_MIN } from '@/lib/market-hours';
 import { EventCalendarService } from './overnight/event.service';
 import { DatabaseCircuitBreaker } from '@/lib/circuit-breaker';
 import { VolumeTelemetryService } from './retention/volume-telemetry.service';
+import { OpeningRangeVolumeService } from './opening-range-volume.service';
 
 // Removed module-level PERSISTENT_FAILURES Map, using CacheService instead
 
@@ -154,6 +155,9 @@ export class ScannerController {
     // getStockData skips N quote round-trips (history/15m still per-symbol).
     await MarketService.prefetchFyersQuotes(symbols, market);
 
+    // Opening-range volume baselines (one DB read per day, cached). Empty on failure → NO_BASELINE.
+    const orBaselines = await OpeningRangeVolumeService.getBaselines(today);
+
     // Parallel fetch with batching — shrink and pace when Fyers is rate-limited (Oracle 1GB VM),
     // and throttle Fyers primary history calls to stay under the 5 req/s standard-plan ceiling.
     const isFyersCooldown = MarketService.isFyersTemporarilyUnavailable();
@@ -187,6 +191,11 @@ export class ScannerController {
             }
             // Reset failure count on success
             await CacheService.delete(`failure_count_${stockMeta.symbol}`);
+            const orBaseline = orBaselines.get(stockMeta.symbol.trim());
+            if (orBaseline) {
+              data.orVolumeBaseline = orBaseline.median;
+              data.orVolumeBaselineSessions = orBaseline.sessions;
+            }
             const risk = eventRisks[stockMeta.symbol.trim()] || { severity: 0, reason: null, source: 'LOCAL_DB', confidence: 'UNKNOWN' };
             return await ScannerService.scanStock(data, undefined, risk);
           }
@@ -241,6 +250,13 @@ export class ScannerController {
       } catch (err) {
         console.warn('[ScannerController] Volume telemetry build failed:', err);
       }
+    }
+
+    // Record today's opening-range volume (durable baseline for the ORB RVOL gate) once the OR is complete.
+    if (currentMin >= OPENING_RANGE_COMPLETE_MIN && currentMin <= 930) {
+      void OpeningRangeVolumeService.recordIfNeeded(rawResults, today).catch((err) => {
+        console.warn('[ScannerController] Opening-range volume record failed:', err instanceof Error ? err.message : err);
+      });
     }
 
     // Rank the stocks using the RankingService
