@@ -1,7 +1,7 @@
 # Decision Memo: NSE closing framework effective 2026-12-07 (platform clocks)
 
 **Date:** 2026-12-01
-**Status:** Proposed (owner decision needed before Fri 2026-12-04 close)
+**Status:** Accepted: option A for production, plus the `CLOSING_AUCTION` profile retargeted to the Dec 7 clocks (addendum 2026-12-07)
 **Scope:** `src/config/market-profile.ts`, session-state helpers in `src/lib/market-hours.ts`, BTST/journal windows
 (`src/config/trading-constants.ts`), telemetry/volume-curve assumptions, breakout alert cutoff
 
@@ -79,3 +79,37 @@ not been read; verify every time below against them before relying on this memo.
   FYERS' notice says any new MIS times will be communicated separately; other brokers differ (FYERS 15:05 and Share.market
   15:00 for CAS stocks under the current regime). Any earlier alert cutoff must be anchored to the owner's own broker.
 - An NSE circular number cited in a review session (NSE/CMTR/77355) was not confirmed by any source read here; do not cite it.
+
+## Addendum (2026-12-07): framework live; code audit
+Re-checked on the first day of the new framework (sources: Zerodha 2026-10-16 notice, Kotak Neo 2026-11-09, plus the
+primary circular above).
+
+**Already correct in production (`MARKET_PROFILE=CONTINUOUS`), no change needed:**
+- Continuous session 09:15-15:30 for all stocks (CAS stocks no longer stop at 15:15): `isMarketOpen`, scanner, ORB and
+  telemetry gates, and BTST windows (discovery 15:10-15:25, Rule 5 15:15-15:30, journals 15:20-15:30).
+- CPR breakout-alert cutoff: `fnoContinuousEndMinute` moves from 15:15 to 15:30 on 2026-12-07 (`fno-breakout-freeze.test.ts`).
+- The Rule 5 / last-15-minute window (15:15-15:30) is continuous trading again for F&O stocks. From 2026-08-03 to
+  2026-12-04 it covered the auction for those stocks.
+- Expiring index contracts stopping at 15:30 and expiry settlement at the 15:00-15:30 VWAP: the platform never trades a
+  contract on its expiry day. The option chain rolls to the next expiry on expiry day, overnight option trades need DTE >= 3,
+  and intraday journals finish before 15:30. Nothing in the code uses the CAS closing price for settlement.
+
+**Changed (branch `fix/nse-dec7-cas2-clocks`):**
+- `CLOSING_AUCTION` retargeted from the superseded Aug-Dec clocks to the Dec 7 framework, so enabling it can no longer
+  apply the old regime:
+  - continuous trading to 15:30 and CAS/matching to 15:45 (`getSessionState` goes CAS 15:30-15:45, then CLOSED);
+  - official close and F&O end 15:45;
+  - breakout freeze from 15:30;
+  - Rule 5 at 15:15-15:30;
+  - CPR journal at 15:46-15:47 and BTST journal at 15:48-15:50, after final prices.
+
+  Production stays on `CONTINUOUS`; switching is still an owner decision (journals would move to after 15:45).
+- `CONTINUOUS.fnoSessionEnd` corrected to 15:45. This is informational only: it is used only for `CLOSING_AUCTION` phases.
+
+**Known residuals (no code change):**
+- **Calibration regime break.** Pace-curve v2 knots and telemetry for 15:15-15:30 were fitted while F&O stocks were in
+  auction (a flat tail). Refit late-day knots on data from 2026-12-07 onwards, and tag every analysis by regime.
+- **Daily volume.** Bhavcopy volume includes CAS volume (15:30-15:40), which live intraday volume never sees. This is a
+  small, constant bias in the volume ratio near the close.
+- **Option-chain cache.** Under `CONTINUOUS` the cache uses the closed-session TTL from 15:30, although F&O trades to 15:45.
+  No core flow needs option data after 15:30.

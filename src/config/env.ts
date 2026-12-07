@@ -50,8 +50,8 @@ const envSchema = z.object({
 
   /**
    * Market session profile. CONTINUOUS = exact current production clocks (default).
-   * CLOSING_AUCTION = SEBI CAS clocks (F&O cash continuous ends 15:15; official close ~15:35).
-   * CAS is exchange-live from 2026-08-03 — flip only after Production Validation checklist.
+   * CLOSING_AUCTION = NSE CAS clocks from 2026-12-07 (continuous to 15:30, CAS 15:30-15:40, official close 15:45).
+   * CONTINUOUS already matches the 2026-12-07 continuous session; flip only after Production Validation checklist.
    * Unknown values fall through to CONTINUOUS via resolveMarketProfile.
    */
   MARKET_PROFILE: z

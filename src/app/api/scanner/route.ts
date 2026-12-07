@@ -13,6 +13,7 @@ import {
   isUniverseLiveForScanner,
   type ScannerUniverse,
 } from '@/lib/scanner-session';
+import { deriveScannerDirection } from '@/lib/scanner-direction';
 export const dynamic = 'force-dynamic';
 
 async function enrichWithOptionSuggestions(
@@ -472,18 +473,14 @@ export async function GET(request: NextRequest) {
       const cleanSymbol = r.symbol.split(':')[0];
       const risk = eventRisks[cleanSymbol];
 
-      const entry = r.entry ?? 0;
-      const tc = r.tc ?? 0;
-      const bc = r.bc ?? 0;
-      let direction: 'LONG' | 'SHORT' | undefined;
-      if (entry > 0) {
-        if (entry === tc && tc !== bc) direction = 'LONG';
-        else if (entry === bc && tc !== bc) direction = 'SHORT';
-        else if (r.sl != null && r.sl > entry) direction = 'SHORT';
-        else if (r.target != null && r.target < entry) direction = 'SHORT';
-        else if (r.signalSummary?.includes('BEARISH') || r.signalSummary?.includes('BREAKDOWN')) direction = 'SHORT';
-        else if (r.signalSummary?.includes('BULLISH') || r.signalSummary?.includes('BREAKOUT')) direction = 'LONG';
-      }
+      const direction = deriveScannerDirection({
+        entry: r.entry,
+        sl: r.sl,
+        target: r.target,
+        tc: r.tc,
+        bc: r.bc,
+        signals: r.signalSummary ? r.signalSummary.split(',') : [],
+      });
 
       return {
         ...r,

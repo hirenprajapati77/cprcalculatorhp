@@ -24,9 +24,12 @@ import type { VpaDirection } from '@/services/vpa';
 import type { EventRiskResult } from './overnight/event.service';
 import { applyBreakoutSignals, BREAKOUT_CONFIRM } from '@/lib/breakout-confirm';
 import { buildPaceShadowPayload, createShadowLogThrottle } from '@/lib/pace-shadow';
+import { detectGapAndGo, isOrbBreakoutRvol, isOrbRvolLive } from '@/lib/intraday-setups';
 
 /** One "[PaceShadow]" line per symbol + signal (+ curve version) per 15 minutes. */
 const paceShadowThrottle = createShadowLogThrottle(15);
+/** One "[IntradaySetupShadow]" line per symbol + setup + direction per day. */
+const intradaySetupShadowThrottle = createShadowLogThrottle(24 * 60);
 
 export interface ScannerSignalResult extends MarketStockData {
   pivot: number;
@@ -118,6 +121,11 @@ export class ScannerService {
     minVolumeRatio?: number;
     /** False after the ORB cut-off (11:30 IST live): no new ORB_BREAKOUT setup. Default true. */
     orbWindowOpen?: boolean;
+    /**
+     * When defined, the ORB direction decided by the ORB RVOL gate (FEATURE_ORB_RVOL) replaces the
+     * volume-ratio check here, so signals and setup use the same gate. null = no ORB.
+     */
+    orbDirectionOverride?: 'LONG' | 'SHORT' | null;
   }): TradeSetupResult {
     const {
       ltp,
@@ -129,6 +137,7 @@ export class ScannerService {
       rawVolumeRatio,
       minVolumeRatio = VOLUME_THRESHOLDS.BREAKOUT_RATIO,
       orbWindowOpen = true,
+      orbDirectionOverride,
     } = params;
     let entry = 0;
     let sl = 0;
@@ -147,9 +156,11 @@ export class ScannerService {
     // ── ORB Entry Logic ───────────────────────────────────────────────────────
     // When an opening range exists and volume confirms (dual volume check),
     // prefer ORB entry anchored to OR boundary rather than CPR TC/BC.
-    const orbDirection = openingRange && orbWindowOpen
-      ? isOrbBreakout(ltp, openingRange.orHigh, openingRange.orLow, volumeRatio, minVolumeRatio, rawVolumeRatio)
-      : null;
+    const orbDirection = !(openingRange && orbWindowOpen)
+      ? null
+      : orbDirectionOverride !== undefined
+        ? orbDirectionOverride
+        : isOrbBreakout(ltp, openingRange.orHigh, openingRange.orLow, volumeRatio, minVolumeRatio, rawVolumeRatio);
 
     // Narrow openingRange to non-null when orbDirection is set
     const or = openingRange;
@@ -523,7 +534,69 @@ export class ScannerService {
       volumeRatio: signalVolumeRatio,
       rawVolumeRatio,
       orbWindowOpen: isOrbWindowOpen(new Date(), asOfDate),
+      ...(isOrbRvolLive() && signalData.orRvol !== null && openingRange
+        ? {
+            orbDirectionOverride: isOrbBreakoutRvol(ltp, openingRange.orHigh, openingRange.orLow, signalData.orRvol),
+          }
+        : {}),
     });
+
+    // Intraday setup shadow (observability only): ORB with the opening-range volume gate and
+    // gap-and-go, logged once per symbol + day + setup + direction with the levels needed to score
+    // them later (scripts/analysis/intraday-setup-shadow-outcomes.ts). Never alters signals/alerts.
+    if (!asOfDate && !degenerateData && openingRange) {
+      const ist = getISTTime();
+      if (ist.isTradingDay && ist.totalMinutes >= 570 && ist.totalMinutes <= 930) {
+        const orRvol = signalData.orRvol;
+        const prevClose = yesterdayCandle.close;
+        const candidates: Array<{ setup: 'ORB_RVOL' | 'GAP_GO'; direction: 'LONG' | 'SHORT'; gapPct?: number }> = [];
+        const orbDir = isOrbBreakoutRvol(ltp, openingRange.orHigh, openingRange.orLow, orRvol);
+        if (orbDir) candidates.push({ setup: 'ORB_RVOL', direction: orbDir });
+        const gap = detectGapAndGo({
+          prevClose,
+          sessionOpen: stock.open,
+          ltp,
+          orHigh: openingRange.orHigh,
+          orLow: openingRange.orLow,
+          vwap: stock.vwap,
+          orRvol,
+        });
+        if (gap) candidates.push({ setup: 'GAP_GO', direction: gap.direction, gapPct: gap.gapPct });
+        for (const c of candidates) {
+          if (!intradaySetupShadowThrottle(`${stock.symbol}:${c.setup}:${c.direction}`, ist.dateString, ist.totalMinutes)) continue;
+          console.info(
+            '[IntradaySetupShadow] ' +
+              JSON.stringify({
+                schema: 1,
+                setup: c.setup,
+                direction: c.direction,
+                symbol: stock.symbol,
+                date: ist.dateString,
+                minuteOfDay: ist.totalMinutes,
+                windowOpen: isOrbWindowOpen(new Date()),
+                ltp,
+                orHigh: openingRange.orHigh,
+                orLow: openingRange.orLow,
+                orVolume: stock.openingCandle15m?.volume ?? null,
+                orBaseline: stock.orVolumeBaseline ?? null,
+                orBaselineSessions: stock.orVolumeBaselineSessions ?? null,
+                orRvol: orRvol !== null ? Number(orRvol.toFixed(3)) : null,
+                gapPct: c.gapPct !== undefined ? Number(c.gapPct.toFixed(3)) : null,
+                prevClose,
+                sessionOpen: stock.open,
+                vwap: stock.vwap ?? null,
+                tc,
+                bc,
+                rawVolumeRatio: Number(rawVolumeRatio.toFixed(4)),
+                liveOrb: signals.includes('ORB_LONG') || signals.includes('ORB_SHORT'),
+                liveBreakout: signals.includes('BREAKOUT') || signals.includes('BREAKDOWN'),
+                setupFreshness: setupFreshness ?? null,
+                orbRvolLive: isOrbRvolLive(),
+              })
+          );
+        }
+      }
+    }
 
     const computedEntry = Number(entry.toFixed(2));
     const computedSl = Number(sl.toFixed(2));
