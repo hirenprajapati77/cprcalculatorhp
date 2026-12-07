@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added & Fixed — 7 Dec (Evening): STBT Watchlist-Only, SignalEvent, 5m IntradayBars & ORB RVOL Dedup (PRs #367–#368)
+
+- **PR #368 (`1102b084`) — Review Fixes, STBT Watchlist-Only, Signal Event Log & 5m Bars**:
+  - **STBT Watchlist-Only (`src/services/overnight/signal-quality.service.ts`):** STBT setups are classified as `WATCHLIST` (`STBT_WATCHLIST_ONLY`) unless `STBT_TRADEABLE="true"` is set; no more `TRADEABLE` STBT picks or STBT alerts.
+  - **New Tables (`prisma/migrations/20261207200000_intraday_bars_signal_events`):** Added `SignalEvent` (first firing of each intraday signal) and `IntradayBars` (5-minute bars saved at `16:00 IST` daily), plus `[OvernightScoreV2Shadow]` shadow logging, intraday replay engine (`src/lib/intraday-replay.ts`), and research validation scripts/docs (`docs/decisions/signal-quality-2026-12-07.md`).
+  - **Review Fixes:** Yahoo fallback uses only today's 15m bars; `ops/crontab.example.txt` auto-scan hours corrected (`09:15–15:25 IST`); `ops/deploy_extract.sh` archives `[OvernightScoreV2Shadow]` and `[IntradaySetupShadow]` before PM2 flush.
+- **PR #367 (`31c57686`) — ORB RVOL Deduplication Fix**:
+  - Replaced `${date}:${rows.length}` deduplication in `OpeningRangeVolumeService.recordIfNeeded()` with per-date symbol tracking (`recordedForDate`), resetting on IST date change and marking symbols recorded only after `record(pending)` resolves.
+
 ### Added & Fixed — 7 Dec: NSE CAS 2.0 Clocks, Scanner Direction & ORB RVOL Shadow (PR #365)
 
 - **PR #365 (`c26aebfb`) — NSE CAS 2.0 Clocks, Scanner Direction Fix & ORB RVOL + Gap-and-Go (Shadow)**:
