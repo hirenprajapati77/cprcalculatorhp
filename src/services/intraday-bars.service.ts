@@ -60,12 +60,29 @@ export class IntradayBarsService {
     if (!token) return { success: false, symbols: 0, rows: 0, failed: 0, reason: 'no Fyers token' };
     const { appId } = FyersAuthService.getCredentials();
     const headers = { Authorization: `${appId}:${token}`, Accept: 'application/json' };
-    const symbols = opts.symbols ?? intradayBarSymbols();
+    const allSymbols = opts.symbols ?? intradayBarSymbols();
+    let symbols = allSymbols;
+    if (fromDate === toDate && symbols.length > 0) {
+      const existing = await prisma.intradayBars.findMany({
+        where: { date: fromDate, resolution: 5, symbol: { in: symbols } },
+        select: { symbol: true },
+      });
+      if (existing.length > 0) {
+        const have = new Set(existing.map((e) => e.symbol));
+        symbols = symbols.filter((s) => !have.has(s));
+      }
+      if (symbols.length === 0) return { success: true, symbols: allSymbols.length, rows: 0, failed: 0 };
+    }
     const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : Infinity;
     let rows = 0;
     let failed = 0;
-    for (const symbol of symbols) {
-      if (Date.now() > deadline) break;
+    let skipped = 0;
+    for (let i = 0; i < symbols.length; i++) {
+      const symbol = symbols[i]!;
+      if (Date.now() > deadline) {
+        skipped = symbols.length - i;
+        break;
+      }
       try {
         const url =
           'https://api-t1.fyers.in/data/history?' +
@@ -95,7 +112,10 @@ export class IntradayBarsService {
       }
       await new Promise((r) => setTimeout(r, FYERS_PACE_MS));
     }
-    return { success: failed < symbols.length, symbols: symbols.length, rows, failed };
+    const tooManyFailed = symbols.length > 0 && failed / symbols.length > 0.1;
+    const success = skipped === 0 && !tooManyFailed;
+    const reason = skipped > 0 ? 'deadline' : tooManyFailed ? 'too_many_failures' : undefined;
+    return { success, symbols: allSymbols.length, rows, failed, ...(reason ? { reason } : {}) };
   }
 
   /** After-close daily capture of today's session (scheduler, 16:00–16:30 IST). */

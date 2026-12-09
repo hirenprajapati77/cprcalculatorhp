@@ -5,11 +5,11 @@ import { MarketService } from './market.service';
 import { ScannerService, ScannerSignalResult } from './scanner.service';
 import { RankingService } from './ranking.service';
 import { SectorRegimeService } from './sector-regime.service';
-import { getISTDateString, getISTTime, OPENING_RANGE_COMPLETE_MIN } from '@/lib/market-hours';
+import { getISTDateString, getISTTime } from '@/lib/market-hours';
 import { EventCalendarService } from './overnight/event.service';
 import { DatabaseCircuitBreaker } from '@/lib/circuit-breaker';
 import { VolumeTelemetryService } from './retention/volume-telemetry.service';
-import { OpeningRangeVolumeService } from './opening-range-volume.service';
+import { OpeningRangeVolumeService, shouldRecordOpeningRangeVolume } from './opening-range-volume.service';
 import { SignalEventService } from './signal-event.service';
 
 // Removed module-level PERSISTENT_FAILURES Map, using CacheService instead
@@ -253,8 +253,8 @@ export class ScannerController {
       }
     }
 
-    // Record today's opening-range volume (durable baseline for the ORB RVOL gate) once the OR is complete.
-    if (currentMin >= OPENING_RANGE_COMPLETE_MIN && currentMin <= 930) {
+    // Record today's opening-range volume (durable baseline for the ORB RVOL gate) once the 09:15-09:30 candle is finalized (09:35+).
+    if (shouldRecordOpeningRangeVolume(currentMin)) {
       void OpeningRangeVolumeService.recordIfNeeded(rawResults, today).catch((err) => {
         console.warn('[ScannerController] Opening-range volume record failed:', err instanceof Error ? err.message : err);
       });

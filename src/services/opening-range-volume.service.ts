@@ -18,6 +18,12 @@ export interface OrBaseline {
 const BASELINE_LOOKBACK_DAYS = 21;
 /** After a failed load (e.g. migration not applied yet), retry at most this often. */
 const RETRY_AFTER_MS = 10 * 60 * 1000;
+/** Record opening-range volume only from 09:35 IST (575) so the 09:15-09:30 candle is finalized. */
+export const ORV_RECORD_START_MIN = 575;
+
+export function shouldRecordOpeningRangeVolume(currentMin: number): boolean {
+  return currentMin >= ORV_RECORD_START_MIN && currentMin <= 930;
+}
 
 function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
