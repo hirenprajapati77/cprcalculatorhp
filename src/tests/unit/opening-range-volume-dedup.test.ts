@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OpeningRangeVolumeService, type OpeningRangeVolumeRow } from '../../services/opening-range-volume.service';
+import {
+  OpeningRangeVolumeService,
+  shouldRecordOpeningRangeVolume,
+  type OpeningRangeVolumeRow,
+} from '../../services/opening-range-volume.service';
 import type { MarketStockData } from '../../services/market.service';
 
 function makeStock(symbol: string, volume: number | undefined, sessionAggregated?: boolean): MarketStockData {
@@ -117,4 +121,12 @@ test('buildRows: rejects invalid volumes and whitespace-only symbols, preserves 
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0], { symbol: 'RELIANCE', date: '2026-12-07', volume: BigInt(1500), source: 'FYERS' });
   assert.deepEqual(rows[1], { symbol: 'TCS', date: '2026-12-07', volume: BigInt(2500), source: 'YAHOO' });
+});
+
+test('shouldRecordOpeningRangeVolume: skips 09:30-09:34 (incomplete candle) and allows 09:35-15:30', () => {
+  assert.equal(shouldRecordOpeningRangeVolume(570), false);
+  assert.equal(shouldRecordOpeningRangeVolume(574), false);
+  assert.equal(shouldRecordOpeningRangeVolume(575), true);
+  assert.equal(shouldRecordOpeningRangeVolume(930), true);
+  assert.equal(shouldRecordOpeningRangeVolume(931), false);
 });
