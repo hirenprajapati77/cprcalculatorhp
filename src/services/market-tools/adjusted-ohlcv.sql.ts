@@ -29,6 +29,36 @@ import { Prisma } from '@prisma/client';
 /** Minimum |prevClose / previous close − 1| treated as a corporate action. */
 export const CA_RATIO_THRESHOLD = 0.05;
 
+/**
+ * Clean split/bonus ratios (prevClose / prev_row_close) accepted within 2% tolerance:
+ * - Splits: 1:2 (0.5), 1:3 (1/3), 1:4 (0.25), 1:5 (0.2), 1:10 (0.1), 1:20 (0.05)
+ * - Reverse splits: 2:1 (2), 3:1 (3), 4:1 (4), 5:1 (5), 10:1 (10)
+ * - Bonuses: 1:10 (10/11), 1:6 (6/7), 1:5 (5/6), 1:4 (4/5), 1:3 (3/4), 1:2 (2/3), 3:2 (0.4)
+ * - Consolidations / odd ratios: 3:2 (1.5), 5:4 (1.25)
+ */
+export const CA_CLEAN_RATIOS = [
+  0.5,
+  1 / 3,
+  0.25,
+  0.2,
+  0.1,
+  0.05,
+  2 / 3,
+  0.75,
+  0.8,
+  5 / 6,
+  6 / 7,
+  10 / 11,
+  0.4,
+  2,
+  3,
+  4,
+  5,
+  10,
+  1.5,
+  1.25,
+] as const;
+
 const LN_UPPER = Math.log(1 + CA_RATIO_THRESHOLD);
 
 /**
@@ -68,7 +98,7 @@ export function adjustedOhlcvCtes(opts: { fromDate: string; toDate?: string; sym
            AND ABS(LN("prevClose" / prev_row_close)) > ${LN_UPPER}
            AND EXISTS (
              SELECT 1
-             FROM (VALUES (0.5), (1.0/3.0), (0.25), (0.2), (0.1), (2.0/3.0), (0.75), (0.8), (2.0), (3.0), (4.0), (5.0), (10.0), (1.5), (1.25)) AS cr(r)
+             FROM (VALUES ${Prisma.join(CA_CLEAN_RATIOS.map((r) => Prisma.sql`(${r})`))}) AS cr(r)
              WHERE ABS(("prevClose" / prev_row_close) / cr.r - 1) <= 0.02
            )
           THEN LN("prevClose" / prev_row_close)

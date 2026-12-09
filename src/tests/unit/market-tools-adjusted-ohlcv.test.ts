@@ -135,8 +135,11 @@ describe('Data High label (ATH relabel)', () => {
 });
 
 describe('adjustedOhlcvCtes clean-ratio guard', () => {
-  it('includes the 2% clean-ratio EXISTS condition in CaRatios', async () => {
-    const { adjustedOhlcvCtes } = await import('@/services/market-tools/adjusted-ohlcv.sql');
+  it('includes the 2% clean-ratio EXISTS condition and common bonus/split ratios', async () => {
+    const { adjustedOhlcvCtes, CA_CLEAN_RATIOS } = await import('@/services/market-tools/adjusted-ohlcv.sql');
+    for (const expected of [10 / 11, 5 / 6, 6 / 7, 0.4, 0.05]) {
+      assert.ok(CA_CLEAN_RATIOS.includes(expected), `missing ratio ${expected}`);
+    }
     const sqlText = adjustedOhlcvCtes({ fromDate: '2025-01-01' }).strings.join('?');
     assert.match(sqlText, /AS cr\(r\)/);
     assert.match(sqlText, /<= 0\.02/);
