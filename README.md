@@ -30,7 +30,7 @@ A production-grade algorithmic validation engine built with Next.js 15, TypeScri
 - **Black-Scholes IV Option Pricing & DTE Filter:** Overnight option suggestions enforce `OPTION_MIN_DTE_OVERNIGHT` (default `3` trading days), solve live IV via bisection (`src/lib/black-scholes.ts`), re-price SL/target at next-session remaining time (`THETA_EXCEEDS_TARGET` rejection), and enforce `OPTION_MAX_SPREAD_PCT` (`10%`) with exact contract lot sizes.
 - **Corporate-Action Adjusted Market Tools & Evidence Tiers:** Multi-Year Breakout, Pattern Breakout, and Market Breadth adjust historical OHLCV for splits/bonuses via exchange-adjusted previous close, and pattern grading uses validated `EVIDENCE_V1` tiers (`A+`/`A`/`B`/`C`; see [`docs/PATTERN_TIER_VALIDATION.md`](docs/PATTERN_TIER_VALIDATION.md)).
 - **Opening-Range Volume Gate & Gap-and-Go Shadow (`FEATURE_ORB_RVOL`):** Persists daily 09:15–09:30 IST `OpeningRangeVolume` baselines in PostgreSQL and logs `[IntradaySetupShadow]` for ORB RVOL >= 1.5x and gap-and-go setups (shadow by default until `FEATURE_ORB_RVOL=true`).
-- **STBT Watchlist-Only & Intraday Bar/Event Store:** STBT setups are `WATCHLIST` (`STBT_WATCHLIST_ONLY`, reversible via `STBT_TRADEABLE="true"`), while `SignalEvent` and `IntradayBars` (5m bars saved at 16:00 IST) record intraday signals and bars for replay validation.
+- **STBT Watchlist-Only & Intraday Bar/Event Store:** STBT setups are `WATCHLIST` (`STBT_WATCHLIST_ONLY`, reversible via `STBT_TRADEABLE="true"`), while `SignalEvent` and `IntradayBars` (5m bars saved at 16:00 IST with deadline-aware retry) record intraday signals and bars for replay validation.
 
 ---
 
