@@ -50,4 +50,11 @@ describe('journal KPI aggregation', () => {
     assert.equal(k.scope, 'PAGE');
     assert.equal(k.openCount, 6);
   });
+
+  it('falls back to page scope when aggregatesComplete is false', () => {
+    const k = computeJournalKpis({ ...serverStats, aggregatesComplete: false }, page, false);
+    assert.equal(k.scope, 'PAGE');
+    assert.equal(k.closedCount, 44);
+    assert.equal(k.openCount, 6);
+  });
 });

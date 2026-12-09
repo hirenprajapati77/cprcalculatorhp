@@ -68,6 +68,7 @@ export function computeJournalKpis(stats: JournalKpiStats | null, entries: Journ
   const useServer =
     !clientFiltered &&
     stats !== null &&
+    stats.aggregatesComplete !== false &&
     stats.grossPnlSum !== undefined &&
     stats.openTrades !== undefined &&
     stats.estimatedNetPnlSum !== undefined;
