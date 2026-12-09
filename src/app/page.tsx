@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { getActiveMarketProfile } from '@/config/market-profile';
 import {
   Radar,
   Calculator,
@@ -63,14 +64,33 @@ export default function DashboardPage() {
   const [selectedStock, setSelectedStock] = useState<DrawerStockData | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Sector breakdown sample metrics
-  const sectors: SectorSummary[] = [
-    { name: 'NIFTY BANK', count: 12, bias: 'BULLISH' },
-    { name: 'NIFTY IT', count: 8, bias: 'BULLISH' },
-    { name: 'NIFTY AUTO', count: 6, bias: 'NEUTRAL' },
-    { name: 'NIFTY PHARMA', count: 5, bias: 'BEARISH' },
-    { name: 'NIFTY METAL', count: 7, bias: 'BULLISH' },
-  ];
+  const [sectors, setSectors] = useState<SectorSummary[]>([]);
+  const [loadingSectors, setLoadingSectors] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/scanner/heatmap')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.heatmap)) {
+          const derived: SectorSummary[] = data.heatmap
+            .map((item: { sector: string; signals?: Record<string, number> }) => {
+              const sig = item.signals ?? {};
+              const bullish = sig.BULLISH ?? 0;
+              const bearish = sig.BEARISH ?? 0;
+              const count = bullish + bearish;
+              const bias: SectorSummary['bias'] =
+                bullish > bearish ? 'BULLISH' : bearish > bullish ? 'BEARISH' : 'NEUTRAL';
+              return { name: item.sector, count, bias };
+            })
+            .filter((s: SectorSummary) => s.count > 0)
+            .sort((a: SectorSummary, b: SectorSummary) => b.count - a.count)
+            .slice(0, 5);
+          setSectors(derived);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingSectors(false));
+  }, []);
 
   // Update clock every second
   useEffect(() => {
@@ -229,7 +249,7 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-xl font-bold text-text-primary">
-              {topOpportunities.length > 0 ? topOpportunities.length : 14}
+              {loadingOpportunities ? '—' : topOpportunities.length}
             </span>
             <span className="text-[10px] text-emerald-400 font-semibold">&ge; 75 Confluence</span>
           </div>
@@ -243,10 +263,17 @@ export default function DashboardPage() {
             <Clock size={14} className="text-blue-400" />
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-xl font-bold text-text-primary">15:15 – 15:30</span>
+            <span className="text-xl font-bold text-text-primary">
+              {(() => {
+                const p = getActiveMarketProfile();
+                const fmt = (c: { hour: number; minute: number }) =>
+                  `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}`;
+                return `${fmt(p.discoveryStart)} – ${fmt(p.discoveryEndExclusive)}`;
+              })()}
+            </span>
             <span className="text-[10px] text-blue-400 font-semibold">15m Window</span>
           </div>
-          <p className="text-[10px] text-text-muted">Friday gate &amp; gap-failure guard verified</p>
+          <p className="text-[10px] text-text-muted">Discovery window from active market profile</p>
         </div>
 
         {/* Card 4: Historical Win Rate */}
@@ -356,10 +383,10 @@ export default function DashboardPage() {
                             {stock.width ? `${stock.width.toFixed(3)}%` : '—'}
                           </td>
                           <td className="p-3.5 text-right font-bold text-accent-primary">
-                            {stock.score ?? 85}
+                            {stock.score ?? '—'}
                           </td>
                           <td className="p-3.5 text-right text-text-secondary">
-                            {stock.rr || '1:2.0'}
+                            {stock.rr || '—'}
                           </td>
                           <td className="p-3.5 text-center">
                             <span className="text-[10px] text-accent-primary group-hover:underline font-bold inline-flex items-center gap-0.5">
@@ -392,7 +419,19 @@ export default function DashboardPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {sectors.map((sec) => (
+              {loadingSectors ? (
+                Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-surface-elevated border border-border-default rounded-lg p-3 h-16 animate-pulse"
+                  />
+                ))
+              ) : sectors.length === 0 ? (
+                <div className="col-span-full text-xs text-text-muted py-4 text-center">
+                  No sector data
+                </div>
+              ) : (
+                sectors.map((sec) => (
                 <div
                   key={sec.name}
                   className="bg-surface-elevated border border-border-default rounded-lg p-3 space-y-1.5"
@@ -416,7 +455,8 @@ export default function DashboardPage() {
                     <span className="font-bold text-text-primary">{sec.count}</span>
                   </div>
                 </div>
-              ))}
+              ))
+              )}
             </div>
           </div>
         </div>
