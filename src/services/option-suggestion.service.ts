@@ -146,7 +146,7 @@ export const FALLBACK_LOT_SIZES: Record<string, number> = {
   'MARUTI': 50, 'TATAMOTORS': 1425, 'SUNPHARMA': 700, 'ASIANPAINT': 200,
   'TITAN': 175, 'HINDUNILVR': 300, 'BAJAJFINSV': 500, 'WIPRO': 1500,
   'HCLTECH': 700, 'ULTRACEMCO': 100,
-  'NTPC': 1500,      // L-3 fix: was 3000; revised to 2250 in SEBI Nov 2025 cycle
+  'NTPC': 1500,      // per NSE Oct 2026 revision, unverified
   'TATASTEEL': 4125, // L-3 fix: was 5500; revised to 4125 in SEBI Nov 2025 cycle
   'POWERGRID': 3600, 'INDUSINDBK': 500, 'NESTLEIND': 400, 'GRASIM': 475,
   'TECHM': 600, 'ADANIENT': 300, 'ADANIPORTS': 800, 'ONGC': 3850,

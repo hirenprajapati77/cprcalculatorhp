@@ -2,6 +2,7 @@
 
 Owner approval: Hiren, 2026-12-07 ("Confirmed from my side fix it", with the condition that confidence is
 measured before and after each fix). Full numbers: `docs/validation/signal-quality-before-after-2026-12-07.md`.
+Owner approval scope: STBT watchlist-only.
 
 Nothing here promises profitability. All live changes are reversible by env flag or by not merging.
 

@@ -747,7 +747,7 @@ export function getSymbolSector(symbol: string): string {
 
 /**
  * Active NIFTY 50 constituents (50 constituents).
- * Aligned with official NSE Indices constituent factsheet (ind_nifty50list.csv).
+ * Source: https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv (verified as of 2026-12-09).
  */
 export const NIFTY50_SYMBOLS = new Set([
   'ADANIENT', 'ADANIPORTS', 'APOLLOHOSP', 'ASIANPAINT', 'AXISBANK',
