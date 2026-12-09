@@ -24,9 +24,12 @@ export function inferCprJournalDirection(signal: {
   const tc = signal.tc ?? 0;
 
   // Bias branch pins entry to today's TC (bullish) or BC (bearish).
-  // tc/bc/entry are toFixed(2) from the same raw cprToday value.
-  if (entry === bc && bc !== tc) return 'SHORT';
-  if (entry === tc && bc !== tc) return 'LONG';
+  // entry is stored to 2dp while tc/bc are raw floats, so use tolerance.
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(0.01, Math.abs(b) * 1e-5);
+  if (tc > 0 && bc > 0 && !near(tc, bc)) {
+    if (near(entry, bc)) return 'SHORT';
+    if (near(entry, tc)) return 'LONG';
+  }
 
   // RANGE: entry = pivot. Short mean-revert has SL above entry / target below.
   const sl = signal.sl;
