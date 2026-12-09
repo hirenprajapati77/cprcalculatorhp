@@ -133,3 +133,12 @@ describe('Data High label (ATH relabel)', () => {
     assert.match(DATA_HIGH_DESCRIPTION, /not a true all-time high/);
   });
 });
+
+describe('adjustedOhlcvCtes clean-ratio guard', () => {
+  it('includes the 2% clean-ratio EXISTS condition in CaRatios', async () => {
+    const { adjustedOhlcvCtes } = await import('@/services/market-tools/adjusted-ohlcv.sql');
+    const sqlText = adjustedOhlcvCtes({ fromDate: '2025-01-01' }).strings.join('?');
+    assert.match(sqlText, /AS cr\(r\)/);
+    assert.match(sqlText, /<= 0\.02/);
+  });
+});

@@ -535,6 +535,7 @@ export class TradeJournalService {
       // M-13 fix: add take: 2000 safety bound to prevent full-table heap exhaustion on large journals
       prisma.tradeJournal.findMany({
         where,
+        orderBy: [{ tradeDate: 'desc' }, { id: 'desc' }],
         take: 2000,
         select: { signalType: true, pnl: true, pnlPct: true, entryCmp: true, exitCmp: true, symbol: true, optionContract: true, optionStrike: true },
       }) as unknown as Promise<TradeJournal[]>,

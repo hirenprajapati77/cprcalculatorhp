@@ -17,8 +17,9 @@
  *  - |ln r| must exceed ln(1 + CA_RATIO_THRESHOLD) (5%): ordinary dividends and rounding are
  *    ignored; the smallest common bonus (1:10, r = 0.909) is still caught.
  *  - The previous row must be the immediately preceding trading date of the EQ universe, so a
- *    gap (series switched to BE/BZ, suspension, missing ingest day) is never mistaken for a
- *    corporate action.
+ *    per-symbol gap (series switched to BE/BZ, suspension) is never mistaken for a corporate action.
+ *    Note: a wholly missing ingest day is NOT detected by the date-adjacency guard, so CaRatios
+ *    also requires the ratio to be within 2% of a clean split/bonus ratio.
  *  - The most recent bar always has factor 1, so "today's" values are unchanged.
  *
  * Momentum Leaders already compounds returns from prevClose and needs no change.
@@ -65,6 +66,11 @@ export function adjustedOhlcvCtes(opts: { fromDate: string; toDate?: string; sym
            AND prev_row_close > 0
            AND "prevClose" > 0
            AND ABS(LN("prevClose" / prev_row_close)) > ${LN_UPPER}
+           AND EXISTS (
+             SELECT 1
+             FROM (VALUES (0.5), (1.0/3.0), (0.25), (0.2), (0.1), (2.0/3.0), (0.75), (0.8), (2.0), (3.0), (4.0), (5.0), (10.0), (1.5), (1.25)) AS cr(r)
+             WHERE ABS(("prevClose" / prev_row_close) / cr.r - 1) <= 0.02
+           )
           THEN LN("prevClose" / prev_row_close)
           ELSE 0
         END AS ln_ca
