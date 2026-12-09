@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — 9 Dec: Dashboard Live Data, CA Clean Ratios, Journal KPIs & Intraday Capture (PRs #370–#373)
+
+- **PR #373 (`36009454`) — Dashboard Live Data (`src/app/page.tsx`):**
+  - Replaced hardcoded `sectors` array with live `/api/scanner/heatmap` data (loading skeleton + `"No sector data"` empty state).
+  - Removed hardcoded `14` fallback on `High Conviction Setups` (`"—"` while loading), `85` / `1:2.0` table fallbacks (`"—"`), and hardcoded `15:15 – 15:30` BTST/STBT window (now reads `discoveryStart` / `discoveryEndExclusive` from `getActiveMarketProfile()`).
+- **PR #372 (`05619b1f`) & PR #371 (`e1b5baf1`) — Corporate-Action Clean Ratios & Journal KPI Hardening:**
+  - `src/services/market-tools/adjusted-ohlcv.sql.ts`: Exported `CA_CLEAN_RATIOS` (20 split/bonus ratios including `10/11`, `5/6`, `6/7`, `0.4`, `0.05`) and required `prevClose / prev_row_close` within 2% of a clean ratio in `CaRatios`.
+  - `src/lib/journal-kpis.ts` & `src/services/journal/trade-journal.service.ts`: Added `orderBy: [{ tradeDate: 'desc' }, { id: 'desc' }]` to the `take: 2000` stats query and made `computeJournalKpis()` fall back to `PAGE` scope when `aggregatesComplete === false`.
+- **PR #370 (`bde7b5f3`) — CPR Direction Tolerance, ORV 09:35 Gate & IntradayBars Retry:**
+  - `src/lib/cpr-direction.ts`: Replaced exact `===` float comparison with `near(a, b)` tolerance in `inferCprJournalDirection()`.
+  - `src/services/opening-range-volume.service.ts` & `src/services/scanner-controller.ts`: Recorded `OpeningRangeVolume` only from `09:35 IST` (`>= 575`) so the `09:15–09:30` candle is finalized.
+  - `src/services/intraday-bars.service.ts`: Returned `success: false` (`reason: 'deadline'`) on deadline cutoff and skipped already-stored symbols on single-day retries.
+
 ### Added & Fixed — 7 Dec (Evening): STBT Watchlist-Only, SignalEvent, 5m IntradayBars & ORB RVOL Dedup (PRs #367–#368)
 
 - **PR #368 (`1102b084`) — Review Fixes, STBT Watchlist-Only, Signal Event Log & 5m Bars**:
