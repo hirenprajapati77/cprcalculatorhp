@@ -3,6 +3,7 @@
 **Date:** 2026-12-07
 **Status:** Accepted by the owner ("take whatever makes the system robust"). Shadow by default; live promotion is a flag flip
 after the evidence below.
+**Owner approval scope:** shadow only. Live promotion of `FEATURE_ORB_RVOL` requires a separate explicit owner approval.
 
 ## 1. Problem (live, 2026-12-07)
 An outside channel posted IT-sector option buys (KPITTECH, TECHM, PERSISTENT, HCLTECH) on a strong trend day. The live scanner

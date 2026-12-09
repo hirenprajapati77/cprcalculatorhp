@@ -1,7 +1,7 @@
 # Decision Memo: ORB signal time cut-off
 
 **Date:** 2026-11-26
-**Status:** Approved (implementation pending)
+**Status:** Approved, implemented in #343
 **Scope:** `src/lib/market-hours.ts` (`isOrbBreakout`, `getOpeningRange`), `src/services/signal.service.ts`,
 `src/services/scanner.service.ts` (`computeTradeSetup` ORB branch), alert pipeline/price gate
 **Related:** `orb-risk-buffer-memo.md`, `pace-volume-flag-off-2026-11-24.md`
