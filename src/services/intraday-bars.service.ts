@@ -10,6 +10,7 @@ export type StoredBar = [number, number, number, number, number, number];
 
 /** Index series captured with the stock universe (alignment filters, regime). */
 export const INTRADAY_BAR_INDEXES = ['NIFTY', 'BANKNIFTY'] as const;
+export const CAPTURE_TODAY_DEADLINE_MS = 480_000; // 8m: 214 * 1.25s = 267.5s pacing + ~60-110s network + margin
 const FYERS_PACE_MS = 1250; // 48 req/min, safely under Fyers Standard Data API 50 req/min limit
 const MAX_429_RETRIES = 2;
 const MAX_RETRY_AFTER_MS = 30_000;
@@ -224,7 +225,7 @@ export class IntradayBarsService {
     reason?: string;
   }> {
     const today = getISTDateString();
-    return IntradayBarsService.capture(today, today, { deadlineMs: 170_000 });
+    return IntradayBarsService.capture(today, today, { deadlineMs: CAPTURE_TODAY_DEADLINE_MS });
   }
 
   /** Stored days per symbol in [fromDate, toDate], oldest first. */

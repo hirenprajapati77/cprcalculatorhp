@@ -1,4 +1,4 @@
-import { IntradayBarsService } from '@/services/intraday-bars.service';
+import { CAPTURE_TODAY_DEADLINE_MS, IntradayBarsService } from '@/services/intraday-bars.service';
 import {
   getISTDateString,
   getISTTime,
@@ -393,7 +393,7 @@ export function startMarketCronScheduler(): void {
           () => IntradayBarsService.captureToday(),
           'intraday-bars',
           true,
-          200_000
+          CAPTURE_TODAY_DEADLINE_MS + 30_000
         );
       }
 
