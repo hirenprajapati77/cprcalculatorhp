@@ -20,6 +20,11 @@ function parseRetryAfterMs(header: string | null, attempt: number): number {
     if (Number.isFinite(secs) && secs > 0) {
       return Math.min(Math.round(secs * 1000), MAX_RETRY_AFTER_MS);
     }
+    const atMs = Date.parse(header);
+    if (Number.isFinite(atMs)) {
+      const delta = atMs - Date.now();
+      if (delta > 0) return Math.min(delta, MAX_RETRY_AFTER_MS);
+    }
   }
   return 2000 * (attempt + 1);
 }
@@ -152,6 +157,7 @@ export class IntradayBarsService {
         }
         if (res.status === 429) {
           failed++;
+          if (paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
           continue;
         }
         if (res.status === 401) {

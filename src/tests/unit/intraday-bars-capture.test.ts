@@ -270,3 +270,46 @@ test('IntradayBarsService.capture enforces paceMs delay between symbol requests'
     globalThis.fetch = origFetch;
   }
 });
+
+test('IntradayBarsService.capture still applies paceMs after exhausted 429 retries before next symbol', async () => {
+  const origToken = FyersAuthService.getAccessToken;
+  const origCreds = FyersAuthService.getCredentials;
+  const origFindMany = prisma.intradayBars.findMany;
+  const origCreateMany = prisma.intradayBars.createMany;
+  const origFetch = globalThis.fetch;
+
+  FyersAuthService.getAccessToken = async () => 'test-token';
+  FyersAuthService.getCredentials = () => ({ appId: 'app', secretId: 'sec', redirectUrl: 'http://localhost' });
+  (prisma.intradayBars as unknown as { findMany: () => Promise<Array<{ symbol: string }>> }).findMany = async () => [];
+  (prisma.intradayBars as unknown as { createMany: () => Promise<{ count: number }> }).createMany = async () => ({
+    count: 1,
+  });
+
+  const timestamps: number[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    timestamps.push(Date.now());
+    if (String(input).includes('SYM429')) {
+      return new Response('rate limit', { status: 429, headers: { 'Retry-After': '0.001' } });
+    }
+    return new Response(JSON.stringify({ s: 'ok', candles: makeValid5mCandles('2026-12-09', 12) }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const res = await IntradayBarsService.capture('2026-12-09', '2026-12-09', {
+      symbols: ['SYM429', 'SYMNEXT'],
+      paceMs: 30,
+    });
+    assert.equal(res.success, false);
+    assert.equal(res.failed, 1);
+    assert.equal(res.captured, 1);
+    assert.equal(timestamps.length, 4); // 3 attempts for SYM429 + 1 for SYMNEXT
+    const gapToNext = timestamps[3]! - timestamps[2]!;
+    assert.ok(gapToNext >= 25, `expected >= 25ms pacing after exhausted 429, got ${gapToNext}ms`);
+  } finally {
+    FyersAuthService.getAccessToken = origToken;
+    FyersAuthService.getCredentials = origCreds;
+    (prisma.intradayBars as unknown as { findMany: typeof origFindMany }).findMany = origFindMany;
+    (prisma.intradayBars as unknown as { createMany: typeof origCreateMany }).createMany = origCreateMany;
+    globalThis.fetch = origFetch;
+  }
+});
