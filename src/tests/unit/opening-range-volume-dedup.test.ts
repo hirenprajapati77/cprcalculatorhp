@@ -123,10 +123,15 @@ test('buildRows: rejects invalid volumes and whitespace-only symbols, preserves 
   assert.deepEqual(rows[1], { symbol: 'TCS', date: '2026-12-07', volume: BigInt(2500), source: 'YAHOO' });
 });
 
-test('shouldRecordOpeningRangeVolume: skips 09:30-09:34 (incomplete candle) and allows 09:35-15:30', () => {
-  assert.equal(shouldRecordOpeningRangeVolume(570), false);
-  assert.equal(shouldRecordOpeningRangeVolume(574), false);
-  assert.equal(shouldRecordOpeningRangeVolume(575), true);
-  assert.equal(shouldRecordOpeningRangeVolume(930), true);
-  assert.equal(shouldRecordOpeningRangeVolume(931), false);
+test('shouldRecordOpeningRangeVolume: skips 09:30-09:34 (incomplete candle), skips holidays, and allows 09:35-15:30 on trading days', async () => {
+  const { getISTTime } = await import('../../lib/market-hours');
+  assert.equal(shouldRecordOpeningRangeVolume(570, true), false);
+  assert.equal(shouldRecordOpeningRangeVolume(574, true), false);
+  assert.equal(shouldRecordOpeningRangeVolume(575, true), true);
+  assert.equal(shouldRecordOpeningRangeVolume(930, true), true);
+  assert.equal(shouldRecordOpeningRangeVolume(931, true), false);
+  // 2026-11-24 is an NSE holiday (Guru Nanak Jayanti) at 10:00 IST
+  const holidayIst = getISTTime(new Date('2026-11-24T04:30:00.000Z'));
+  assert.equal(holidayIst.isTradingDay, false);
+  assert.equal(shouldRecordOpeningRangeVolume(holidayIst.totalMinutes, holidayIst.isTradingDay), false);
 });

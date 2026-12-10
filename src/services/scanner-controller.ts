@@ -254,7 +254,7 @@ export class ScannerController {
     }
 
     // Record today's opening-range volume (durable baseline for the ORB RVOL gate) once the 09:15-09:30 candle is finalized (09:35+).
-    if (shouldRecordOpeningRangeVolume(currentMin)) {
+    if (shouldRecordOpeningRangeVolume(currentMin, getISTTime(new Date()).isTradingDay)) {
       void OpeningRangeVolumeService.recordIfNeeded(rawResults, today).catch((err) => {
         console.warn('[ScannerController] Opening-range volume record failed:', err instanceof Error ? err.message : err);
       });
