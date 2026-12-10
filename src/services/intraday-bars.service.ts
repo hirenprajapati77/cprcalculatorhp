@@ -55,9 +55,31 @@ export class IntradayBarsService {
     fromDate: string,
     toDate: string,
     opts: { symbols?: string[]; source?: string; deadlineMs?: number } = {}
-  ): Promise<{ success: boolean; symbols: number; rows: number; failed: number; reason?: string }> {
+  ): Promise<{
+    success: boolean;
+    symbols: number;
+    rows: number;
+    failed: number;
+    captured: number;
+    alreadyStored: number;
+    incomplete: number;
+    skipped: number;
+    reason?: string;
+  }> {
     const token = await FyersAuthService.getAccessToken();
-    if (!token) return { success: false, symbols: 0, rows: 0, failed: 0, reason: 'no Fyers token' };
+    if (!token) {
+      return {
+        success: false,
+        symbols: 0,
+        rows: 0,
+        failed: 0,
+        captured: 0,
+        alreadyStored: 0,
+        incomplete: 0,
+        skipped: 0,
+        reason: 'no Fyers token',
+      };
+    }
     const { appId } = FyersAuthService.getCredentials();
     const headers = { Authorization: `${appId}:${token}`, Accept: 'application/json' };
     const allSymbols = opts.symbols ?? intradayBarSymbols();
@@ -71,11 +93,25 @@ export class IntradayBarsService {
         const have = new Set(existing.map((e) => e.symbol));
         symbols = symbols.filter((s) => !have.has(s));
       }
-      if (symbols.length === 0) return { success: true, symbols: allSymbols.length, rows: 0, failed: 0 };
+      if (symbols.length === 0) {
+        return {
+          success: true,
+          symbols: allSymbols.length,
+          rows: 0,
+          failed: 0,
+          captured: 0,
+          alreadyStored: allSymbols.length,
+          incomplete: 0,
+          skipped: 0,
+        };
+      }
     }
+    const alreadyStored = allSymbols.length - symbols.length;
     const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : Infinity;
     let rows = 0;
     let failed = 0;
+    let captured = 0;
+    let incomplete = 0;
     let skipped = 0;
     for (let i = 0; i < symbols.length; i++) {
       const symbol = symbols[i]!;
@@ -95,7 +131,19 @@ export class IntradayBarsService {
             cont_flag: '1',
           }).toString();
         const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
-        if (res.status === 401) return { success: false, symbols: symbols.length, rows, failed: failed + 1, reason: 'Fyers 401' };
+        if (res.status === 401) {
+          return {
+            success: false,
+            symbols: allSymbols.length,
+            rows,
+            failed: failed + 1,
+            captured,
+            alreadyStored,
+            incomplete,
+            skipped: symbols.length - i - 1,
+            reason: 'Fyers 401',
+          };
+        }
         const body = (await res.json()) as { s?: string; candles?: FyersCandle[] };
         if (body.s !== 'ok') {
           failed++;
@@ -105,21 +153,46 @@ export class IntradayBarsService {
         const data = [...byDate.entries()]
           .filter(([d, bars]) => d >= fromDate && d <= toDate && bars.length >= 10)
           .map(([date, bars]) => ({ symbol, date, resolution: 5, bars, source: opts.source ?? 'FYERS' }));
-        if (data.length) rows += (await prisma.intradayBars.createMany({ data, skipDuplicates: true })).count;
+        if (data.length) {
+          rows += (await prisma.intradayBars.createMany({ data, skipDuplicates: true })).count;
+          captured++;
+        } else {
+          incomplete++;
+        }
       } catch (err) {
         failed++;
         console.warn(`[IntradayBars] ${symbol}: ${err instanceof Error ? err.message : String(err)}`);
       }
       await new Promise((r) => setTimeout(r, FYERS_PACE_MS));
     }
-    const tooManyFailed = symbols.length > 0 && failed / symbols.length > 0.1;
-    const success = skipped === 0 && !tooManyFailed;
-    const reason = skipped > 0 ? 'deadline' : tooManyFailed ? 'too_many_failures' : undefined;
-    return { success, symbols: allSymbols.length, rows, failed, ...(reason ? { reason } : {}) };
+    const success = skipped === 0 && failed === 0 && incomplete === 0;
+    const reason =
+      skipped > 0 ? 'deadline' : failed > 0 ? 'partial_failure' : incomplete > 0 ? 'incomplete_bars' : undefined;
+    return {
+      success,
+      symbols: allSymbols.length,
+      rows,
+      failed,
+      captured,
+      alreadyStored,
+      incomplete,
+      skipped,
+      ...(reason ? { reason } : {}),
+    };
   }
 
   /** After-close daily capture of today's session (scheduler, 16:00–16:30 IST). */
-  static async captureToday(): Promise<{ success: boolean; symbols: number; rows: number; failed: number; reason?: string }> {
+  static async captureToday(): Promise<{
+    success: boolean;
+    symbols: number;
+    rows: number;
+    failed: number;
+    captured: number;
+    alreadyStored: number;
+    incomplete: number;
+    skipped: number;
+    reason?: string;
+  }> {
     const today = getISTDateString();
     return IntradayBarsService.capture(today, today, { deadlineMs: 170_000 });
   }
