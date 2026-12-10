@@ -6,6 +6,7 @@
 
 -- 1) Quality: how complete is the join per date?
 SELECT t.date,
+       CASE WHEN t.date < '2026-12-07' THEN 'pre_2026-12-07' ELSE 'from_2026-12-07' END AS regime,
        COUNT(DISTINCT t.symbol)                                   AS telemetry_symbols,
        COUNT(DISTINCT d.symbol)                                   AS matched_in_bhavcopy
 FROM "VolumeTelemetry" t
@@ -16,8 +17,9 @@ WHERE t.date >= '2026-11-20'
 GROUP BY t.date
 ORDER BY t.date;
 
--- 2) Empirical F(t) by 15-minute bucket (median is more robust than mean).
-SELECT (t."minuteOfDay" / 15) * 15                                              AS bucket_start_minute,
+-- 2) Empirical F(t) by 15-minute bucket (median is more robust than mean), split by regime.
+SELECT CASE WHEN t.date < '2026-12-07' THEN 'pre_2026-12-07' ELSE 'from_2026-12-07' END AS regime,
+       (t."minuteOfDay" / 15) * 15                                              AS bucket_start_minute,
        to_char(make_interval(mins => (t."minuteOfDay" / 15) * 15), 'HH24:MI')   AS bucket_clock_ist,
        COUNT(*)                                                                 AS n,
        COUNT(DISTINCT t.date)                                                   AS sessions,
@@ -34,8 +36,8 @@ JOIN "DailyOhlcv" d
 WHERE t.date >= '2026-11-20'
   AND t."rangeProvenance" <> 'STALE_PREV_DAY'
   AND d.volume > 0
-GROUP BY 1, 2
-ORDER BY 1;
+GROUP BY 1, 2, 3
+ORDER BY 1, 2;
 -- Note: the 12:xx clock label assumes minuteOfDay is minutes since midnight IST (555 = 09:15).
 -- Fewer than 10 sessions: treat as a preview only (see pace-volume-flag-off memo).
 
