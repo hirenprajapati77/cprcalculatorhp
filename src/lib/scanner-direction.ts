@@ -8,7 +8,10 @@
  * substring-matched 'BEARISH', which also matches RSI_BEARISH. 31 of 212 rows were labelled SHORT
  * while their own stop was below entry and target above it (e.g. KPITTECH +7%, BULLISH, BREAKOUT).
  */
+let conflictWarnedForDate: { date: string; symbols: Set<string> } | null = null;
+
 export function deriveScannerDirection(row: {
+  symbol?: string | null;
   entry?: number | null;
   sl?: number | null;
   target?: number | null;
@@ -25,6 +28,19 @@ export function deriveScannerDirection(row: {
   if (slSide && targetSide && slSide === targetSide) return slSide;
   if (slSide && !targetSide) return slSide;
   if (targetSide && !slSide) return targetSide;
+  if (slSide && targetSide && slSide !== targetSide) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (!conflictWarnedForDate || conflictWarnedForDate.date !== today) {
+      conflictWarnedForDate = { date: today, symbols: new Set() };
+    }
+    const sym = row.symbol?.trim() || 'UNKNOWN';
+    if (!conflictWarnedForDate.symbols.has(sym)) {
+      conflictWarnedForDate.symbols.add(sym);
+      console.warn(
+        `[ScannerDirection] Geometry conflict for ${sym}: entry=${entry}, sl=${sl} (${slSide}), target=${target} (${targetSide})`
+      );
+    }
+  }
 
   const tc = row.tc ?? 0;
   const bc = row.bc ?? 0;

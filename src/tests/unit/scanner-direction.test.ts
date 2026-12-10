@@ -35,3 +35,35 @@ test('signal fallback uses exact tokens only', () => {
 test('no entry → undefined', () => {
   assert.equal(deriveScannerDirection({ entry: 0, sl: 1, target: 2 }), undefined);
 });
+
+test('geometry conflict (sl and target on same side) warns once per symbol/day and falls through', () => {
+  const origWarn = console.warn;
+  const warnings: string[] = [];
+  console.warn = (msg?: unknown) => {
+    warnings.push(String(msg));
+  };
+  try {
+    const dir1 = deriveScannerDirection({
+      symbol: 'CONFLICT_TEST',
+      entry: 100,
+      sl: 95,
+      target: 90,
+      tc: 100,
+      bc: 90,
+    });
+    const dir2 = deriveScannerDirection({
+      symbol: 'CONFLICT_TEST',
+      entry: 100,
+      sl: 95,
+      target: 90,
+      tc: 100,
+      bc: 90,
+    });
+    assert.equal(dir1, 'LONG');
+    assert.equal(dir2, 'LONG');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0]!, /Geometry conflict for CONFLICT_TEST/);
+  } finally {
+    console.warn = origWarn;
+  }
+});
