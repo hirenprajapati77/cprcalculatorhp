@@ -67,3 +67,36 @@ test('geometry conflict (sl and target on same side) warns once per symbol/day a
     console.warn = origWarn;
   }
 });
+
+test('geometry conflict rate-limiter resets on IST midnight (18:30 UTC), not UTC midnight', () => {
+  const origWarn = console.warn;
+  const origDate = globalThis.Date;
+  const warnings: string[] = [];
+  console.warn = (msg?: unknown) => {
+    warnings.push(String(msg));
+  };
+  let mockNowMs = new origDate('2026-12-10T18:29:00.000Z').getTime(); // 2026-12-10 23:59 IST
+  class MockDate extends origDate {
+    constructor(value?: string | number | Date) {
+      super(value === undefined ? mockNowMs : (value as string | number));
+    }
+    static now() {
+      return mockNowMs;
+    }
+  }
+  globalThis.Date = MockDate as DateConstructor;
+
+  try {
+    deriveScannerDirection({ symbol: 'IST_BOUNDARY', entry: 100, sl: 95, target: 90, tc: 100, bc: 90 });
+    deriveScannerDirection({ symbol: 'IST_BOUNDARY', entry: 100, sl: 95, target: 90, tc: 100, bc: 90 });
+    assert.equal(warnings.length, 1);
+
+    // Advance 2 minutes -> 18:31 UTC = 2026-12-11 00:01 IST (same UTC date, new IST date)
+    mockNowMs = new origDate('2026-12-10T18:31:00.000Z').getTime();
+    deriveScannerDirection({ symbol: 'IST_BOUNDARY', entry: 100, sl: 95, target: 90, tc: 100, bc: 90 });
+    assert.equal(warnings.length, 2);
+  } finally {
+    console.warn = origWarn;
+    globalThis.Date = origDate;
+  }
+});

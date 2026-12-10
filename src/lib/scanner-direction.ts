@@ -8,6 +8,8 @@
  * substring-matched 'BEARISH', which also matches RSI_BEARISH. 31 of 212 rows were labelled SHORT
  * while their own stop was below entry and target above it (e.g. KPITTECH +7%, BULLISH, BREAKOUT).
  */
+import { getISTDateString } from '@/lib/market-hours';
+
 let conflictWarnedForDate: { date: string; symbols: Set<string> } | null = null;
 
 export function deriveScannerDirection(row: {
@@ -29,7 +31,7 @@ export function deriveScannerDirection(row: {
   if (slSide && !targetSide) return slSide;
   if (targetSide && !slSide) return targetSide;
   if (slSide && targetSide && slSide !== targetSide) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getISTDateString();
     if (!conflictWarnedForDate || conflictWarnedForDate.date !== today) {
       conflictWarnedForDate = { date: today, symbols: new Set() };
     }
