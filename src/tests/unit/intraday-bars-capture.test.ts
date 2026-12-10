@@ -126,11 +126,14 @@ test('IntradayBarsService.capture marks partial failure (<10%) as success:false 
   }) as typeof fetch;
 
   try {
-    const res = await IntradayBarsService.capture('2026-12-09', '2026-12-09', {
-      symbols: ['RELIANCE', 'FAILSYM'],
-    });
+    const symbols = [
+      'SYM1', 'SYM2', 'SYM3', 'SYM4', 'SYM5',
+      'SYM6', 'SYM7', 'SYM8', 'SYM9', 'SYM10',
+      'FAILSYM',
+    ];
+    const res = await IntradayBarsService.capture('2026-12-09', '2026-12-09', { symbols });
     assert.equal(res.success, false);
-    assert.equal(res.captured, 1);
+    assert.equal(res.captured, 10);
     assert.equal(res.failed, 1);
     assert.equal(res.reason, 'partial_failure');
   } finally {
