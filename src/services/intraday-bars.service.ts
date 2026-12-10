@@ -176,6 +176,7 @@ export class IntradayBarsService {
         const body = (await res.json()) as { s?: string; candles?: FyersCandle[] };
         if (body.s !== 'ok') {
           failed++;
+          if (paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
           continue;
         }
         const byDate = fyersCandlesToStoredBars(body.candles);

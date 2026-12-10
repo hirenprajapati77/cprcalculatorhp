@@ -393,7 +393,7 @@ export function startMarketCronScheduler(): void {
           () => IntradayBarsService.captureToday(),
           'intraday-bars',
           true,
-          180_000
+          200_000
         );
       }
 

@@ -313,3 +313,46 @@ test('IntradayBarsService.capture still applies paceMs after exhausted 429 retri
     globalThis.fetch = origFetch;
   }
 });
+
+test('IntradayBarsService.capture applies paceMs after non-ok Fyers response (body.s !== ok)', async () => {
+  const origToken = FyersAuthService.getAccessToken;
+  const origCreds = FyersAuthService.getCredentials;
+  const origFindMany = prisma.intradayBars.findMany;
+  const origCreateMany = prisma.intradayBars.createMany;
+  const origFetch = globalThis.fetch;
+
+  FyersAuthService.getAccessToken = async () => 'test-token';
+  FyersAuthService.getCredentials = () => ({ appId: 'app', secretId: 'sec', redirectUrl: 'http://localhost' });
+  (prisma.intradayBars as unknown as { findMany: () => Promise<Array<{ symbol: string }>> }).findMany = async () => [];
+  (prisma.intradayBars as unknown as { createMany: () => Promise<{ count: number }> }).createMany = async () => ({
+    count: 1,
+  });
+
+  const timestamps: number[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    timestamps.push(Date.now());
+    if (String(input).includes('BADSYM')) {
+      return new Response(JSON.stringify({ s: 'error' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ s: 'ok', candles: makeValid5mCandles('2026-12-09', 12) }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const res = await IntradayBarsService.capture('2026-12-09', '2026-12-09', {
+      symbols: ['BADSYM', 'GOODSYM'],
+      paceMs: 30,
+    });
+    assert.equal(res.success, false);
+    assert.equal(res.failed, 1);
+    assert.equal(res.captured, 1);
+    assert.equal(timestamps.length, 2);
+    const gap = timestamps[1]! - timestamps[0]!;
+    assert.ok(gap >= 25, `expected >= 25ms pacing after non-ok response, got ${gap}ms`);
+  } finally {
+    FyersAuthService.getAccessToken = origToken;
+    FyersAuthService.getCredentials = origCreds;
+    (prisma.intradayBars as unknown as { findMany: typeof origFindMany }).findMany = origFindMany;
+    (prisma.intradayBars as unknown as { createMany: typeof origCreateMany }).createMany = origCreateMany;
+    globalThis.fetch = origFetch;
+  }
+});
