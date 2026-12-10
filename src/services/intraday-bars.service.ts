@@ -10,7 +10,24 @@ export type StoredBar = [number, number, number, number, number, number];
 
 /** Index series captured with the stock universe (alignment filters, regime). */
 export const INTRADAY_BAR_INDEXES = ['NIFTY', 'BANKNIFTY'] as const;
-const FYERS_PACE_MS = 250; // ~4 req/s, under the 5 req/s plan limit
+const FYERS_PACE_MS = 1250; // 48 req/min, safely under Fyers Standard Data API 50 req/min limit
+const MAX_429_RETRIES = 2;
+const MAX_RETRY_AFTER_MS = 30_000;
+
+function parseRetryAfterMs(header: string | null, attempt: number): number {
+  if (header) {
+    const secs = Number(header);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(Math.round(secs * 1000), MAX_RETRY_AFTER_MS);
+    }
+    const atMs = Date.parse(header);
+    if (Number.isFinite(atMs)) {
+      const delta = atMs - Date.now();
+      if (delta > 0) return Math.min(delta, MAX_RETRY_AFTER_MS);
+    }
+  }
+  return 2000 * (attempt + 1);
+}
 
 type FyersCandle = [number, number, number, number, number, number];
 
@@ -54,7 +71,7 @@ export class IntradayBarsService {
   static async capture(
     fromDate: string,
     toDate: string,
-    opts: { symbols?: string[]; source?: string; deadlineMs?: number } = {}
+    opts: { symbols?: string[]; source?: string; deadlineMs?: number; paceMs?: number } = {}
   ): Promise<{
     success: boolean;
     symbols: number;
@@ -107,6 +124,7 @@ export class IntradayBarsService {
       }
     }
     const alreadyStored = allSymbols.length - symbols.length;
+    const paceMs = opts.paceMs ?? FYERS_PACE_MS;
     const deadline = opts.deadlineMs ? Date.now() + opts.deadlineMs : Infinity;
     let rows = 0;
     let failed = 0;
@@ -130,7 +148,18 @@ export class IntradayBarsService {
             range_to: toDate,
             cont_flag: '1',
           }).toString();
-        const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+        let res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+        for (let attempt = 0; res.status === 429 && attempt < MAX_429_RETRIES; attempt++) {
+          const waitMs = parseRetryAfterMs(res.headers.get('retry-after'), attempt);
+          if (Date.now() + waitMs > deadline) break;
+          await new Promise((r) => setTimeout(r, waitMs));
+          res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+        }
+        if (res.status === 429) {
+          failed++;
+          if (paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
+          continue;
+        }
         if (res.status === 401) {
           return {
             success: false,
@@ -163,7 +192,7 @@ export class IntradayBarsService {
         failed++;
         console.warn(`[IntradayBars] ${symbol}: ${err instanceof Error ? err.message : String(err)}`);
       }
-      await new Promise((r) => setTimeout(r, FYERS_PACE_MS));
+      if (paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
     }
     const success = skipped === 0 && failed === 0 && incomplete === 0;
     const reason =
