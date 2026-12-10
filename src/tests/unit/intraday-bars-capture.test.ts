@@ -356,3 +356,11 @@ test('IntradayBarsService.capture applies paceMs after non-ok Fyers response (bo
     globalThis.fetch = origFetch;
   }
 });
+
+test('CAPTURE_TODAY_DEADLINE_MS (480s) accommodates full 214-symbol universe at 1250ms pacing', async () => {
+  const { CAPTURE_TODAY_DEADLINE_MS, intradayBarSymbols } = await import('../../services/intraday-bars.service');
+  const count = intradayBarSymbols().length;
+  assert.equal(count, 214);
+  const minPacingMs = count * 1250; // 267,500 ms
+  assert.ok(CAPTURE_TODAY_DEADLINE_MS > minPacingMs + 150_000, 'deadline must leave >150s for network/retries');
+});
