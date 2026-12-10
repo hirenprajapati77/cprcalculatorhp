@@ -21,7 +21,7 @@ const RETRY_AFTER_MS = 10 * 60 * 1000;
 /** Record opening-range volume only from 09:35 IST (575) so the 09:15-09:30 candle is finalized. */
 export const ORV_RECORD_START_MIN = 575;
 
-export function shouldRecordOpeningRangeVolume(currentMin: number, isTradingDay: boolean = true): boolean {
+export function shouldRecordOpeningRangeVolume(currentMin: number, isTradingDay: boolean): boolean {
   return isTradingDay && currentMin >= ORV_RECORD_START_MIN && currentMin <= 930;
 }
 
