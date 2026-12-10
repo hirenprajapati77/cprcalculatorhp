@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed & Docs — 10 Dec: ORV Trading-Day Guard, Scanner Conflict Warning, Pace Regime & Audit Cleanup (PRs #375–#378)
+
+- **PR #378 (`5687d318`) — Pace Curve Regime Tagging (`scripts/pace-curve-fit.sql`):** Added `regime` (`pre_2026-12-07` / `from_2026-12-07`) so pre-Dec 7 CAS telemetry and post-Dec 7 continuous telemetry are not pooled.
+- **PR #377 (`e0dbe2bc`) — Scanner Direction Conflict Warning (`src/lib/scanner-direction.ts`):** Emits a rate-limited `console.warn` (once per symbol/day) when `sl` and `target` imply opposite directions, preserving existing fallback behavior.
+- **PR #376 (`29bd4e56`) — ORV Trading-Day Guard (`src/services/opening-range-volume.service.ts`, `src/services/scanner-controller.ts`):** Requires `isTradingDay` in `shouldRecordOpeningRangeVolume(currentMin, isTradingDay)` and passes `getISTTime(new Date()).isTradingDay` from `ScannerController` (with `2026-11-24` holiday test).
+- **PR #375 (`c08cac97`) — Decision Memo & Source Cleanup:** Updated `orb-time-cutoff-2026-11-26.md` (`Approved, implemented in #343`), added explicit shadow/watchlist-only scopes to `orb-rvol-gap-go-2026-12-07.md` and `signal-quality-2026-12-07.md`, updated `NTPC` lot-size comment (`per NSE Oct 2026 revision, unverified`), and added the verified `ind_nifty50list.csv` URL + `2026-12-09` as-of date above `NIFTY50_SYMBOLS`.
+
 ### Fixed — 9 Dec: Dashboard Live Data, CA Clean Ratios, Journal KPIs & Intraday Capture (PRs #370–#373)
 
 - **PR #373 (`36009454`) — Dashboard Live Data (`src/app/page.tsx`):**
