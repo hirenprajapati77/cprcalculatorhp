@@ -1,6 +1,6 @@
 import { env } from '@/config/env';
 import { CacheService } from './cache.service';
-import { getISTDateString, getISTTime, isTodayCandleClosed, getRecentNseTradingDays, OPENING_RANGE_COMPLETE_MIN } from '@/lib/market-hours';
+import { getISTDateString, getISTTime, getRecentNseTradingDays, OPENING_RANGE_COMPLETE_MIN } from '@/lib/market-hours';
 import { alignedYahooSeriesLength } from '@/lib/yahoo-quote';
 import { toYahooTicker } from './stock-candle.service';
 import { FyersAuthService } from './fyers-auth.service';
@@ -35,6 +35,33 @@ export interface HistoricalCandle {
 }
 
 export const DAILY_CANDLES_CACHE_TTL_SEC = 8 * 3600; // 8 hours (28,800s)
+export const AVG_VOLUME_LOOKBACK_SESSIONS = 20;
+
+export interface DailyVolumeEntry {
+  date: string | null;
+  volume: number | null | undefined;
+}
+
+/**
+ * Compute unweighted arithmetic mean of daily volume over the last `lookback`
+ * completed trading sessions strictly before `todayStr`.
+ * Always excludes `todayStr` (including after 15:30 IST) and invalid/negative entries.
+ */
+export function computeAvgDailyVolume(
+  entries: ReadonlyArray<DailyVolumeEntry>,
+  todayStr: string,
+  lookback: number = AVG_VOLUME_LOOKBACK_SESSIONS
+): number {
+  const completed: number[] = [];
+  for (const e of entries) {
+    if (e.date !== null && e.date >= todayStr) continue;
+    if (typeof e.volume !== 'number' || !Number.isFinite(e.volume) || e.volume < 0) continue;
+    completed.push(e.volume);
+  }
+  const window = completed.slice(-lookback);
+  if (window.length === 0) return 0;
+  return window.reduce((sum, v) => sum + v, 0) / window.length;
+}
 
 export const SMA200_CHUNK_SIZE = 8;
 export const SMA200_CHUNK_DELAY_MS = 120;
@@ -838,14 +865,7 @@ export class MarketService {
           ? slicedHistory[slicedHistory.length - 2].close
           : last.close;
 
-      const volumeBase =
-        last.date === todayStr && slicedHistory.length > 1 && !isTodayCandleClosed()
-          ? slicedHistory.slice(0, -1)
-          : slicedHistory;
-      const avgVolume =
-        volumeBase.length > 0
-          ? volumeBase.reduce((a, c) => a + c.volume, 0) / volumeBase.length
-          : 0;
+      const avgVolume = computeAvgDailyVolume(history, todayStr);
 
       return {
         history: slicedHistory,
@@ -936,24 +956,21 @@ export class MarketService {
         len
       );
 
-      const volumeEntries = (quote.volume as (number | null)[])
+      const volumeEntries: DailyVolumeEntry[] = (quote.volume as (number | null | undefined)[])
         .slice(0, safeLength)
-        .map((v, i) => ({
-          v,
-          date: timestamps?.[i] ? getISTDateString(new Date(timestamps[i] * 1000)) : null,
-        }))
-        .filter((e): e is { v: number; date: string | null } => e.v !== null);
-
-      const lastEntry = volumeEntries[volumeEntries.length - 1];
-      const shouldDropLast =
-        volumeEntries.length > 1 && lastEntry?.date === todayStr && !isTodayCandleClosed();
-
-      const validVolumes = shouldDropLast
-        ? volumeEntries.slice(0, -1).map(e => e.v)
-        : volumeEntries.map(e => e.v);
-      const avgVolume = validVolumes.length > 0
-        ? validVolumes.reduce((a, b) => a + b, 0) / validVolumes.length
-        : 0;
+        .map((v, i) => {
+          const isNullOhlc =
+            quote.high[i] === null && quote.low[i] === null && quote.close[i] === null;
+          const ts = timestamps?.[i];
+          return {
+            volume: isNullOhlc ? null : v,
+            date:
+              typeof ts === 'number' && Number.isFinite(ts) && ts > 0
+                ? getISTDateString(new Date(ts * 1000))
+                : null,
+          };
+        });
+      const avgVolume = computeAvgDailyVolume(volumeEntries, todayStr);
 
       const regularMarketPrice =
         typeof meta?.regularMarketPrice === 'number' && Number.isFinite(meta.regularMarketPrice)
