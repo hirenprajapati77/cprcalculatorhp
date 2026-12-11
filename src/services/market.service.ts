@@ -45,22 +45,24 @@ export interface DailyVolumeEntry {
 /**
  * Compute unweighted arithmetic mean of daily volume over the last `lookback`
  * completed trading sessions strictly before `todayStr`.
- * Always excludes `todayStr` (including after 15:30 IST) and invalid/negative entries.
+ * Excludes missing dates (`null`/empty), `todayStr` or later (even after 15:30 IST),
+ * and invalid/negative entries; sorts chronologically before taking the latest `lookback`.
  */
 export function computeAvgDailyVolume(
   entries: ReadonlyArray<DailyVolumeEntry>,
   todayStr: string,
   lookback: number = AVG_VOLUME_LOOKBACK_SESSIONS
 ): number {
-  const completed: number[] = [];
+  const completed: Array<{ date: string; volume: number }> = [];
   for (const e of entries) {
-    if (e.date !== null && e.date >= todayStr) continue;
+    if (!e.date || e.date >= todayStr) continue;
     if (typeof e.volume !== 'number' || !Number.isFinite(e.volume) || e.volume < 0) continue;
-    completed.push(e.volume);
+    completed.push({ date: e.date, volume: e.volume });
   }
+  completed.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const window = completed.slice(-lookback);
   if (window.length === 0) return 0;
-  return window.reduce((sum, v) => sum + v, 0) / window.length;
+  return window.reduce((sum, e) => sum + e.volume, 0) / window.length;
 }
 
 export const SMA200_CHUNK_SIZE = 8;

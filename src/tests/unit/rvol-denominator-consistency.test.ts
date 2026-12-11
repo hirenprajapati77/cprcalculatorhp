@@ -96,6 +96,34 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
 
     // Only today present -> 0
     assert.strictEqual(computeAvgDailyVolume([{ date: '2026-06-08', volume: 500_000 }], '2026-06-08'), 0);
+
+    // Missing/null/empty date entries must be excluded (cannot verify as completed prior sessions)
+    assert.strictEqual(
+      computeAvgDailyVolume(
+        [
+          { date: null, volume: 9_000_000 },
+          { date: '', volume: 8_000_000 },
+          { date: '2026-06-06', volume: 300_000 },
+          { date: '2026-06-07', volume: 500_000 },
+        ],
+        '2026-06-08'
+      ),
+      400_000
+    );
+
+    // Out-of-order entries must be sorted chronologically before slicing the latest 20 sessions
+    const newest20 = Array.from({ length: 20 }, (_, i) => ({
+      date: `2026-06-${String(i + 1).padStart(2, '0')}`,
+      volume: 2_000_000,
+    }));
+    const older10 = Array.from({ length: 10 }, (_, i) => ({
+      date: `2026-05-${String(i + 1).padStart(2, '0')}`,
+      volume: 500_000,
+    }));
+    assert.strictEqual(
+      computeAvgDailyVolume([...newest20.reverse(), ...older10], '2026-06-25'),
+      2_000_000
+    );
   });
 
   await suite.test('Fyers and Yahoo fallback return identical 20-day avgVolume during market hours and after 15:30 IST while preserving Yahoo 6mo slopes', async (t) => {
@@ -186,8 +214,8 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
     CacheService.set = async () => {};
     FyersAuthService.getAccessToken = async () => null;
 
-    const days = buildTradingDates(6, '2026-08-03T03:45:00Z');
-    const todayStr = days[5]!.date;
+    const days = buildTradingDates(7, '2026-08-03T03:45:00Z');
+    const todayStr = days[6]!.date;
 
     global.fetch = async (): Promise<Response> =>
       new Response(
@@ -195,16 +223,18 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
           chart: {
             result: [{
               meta: { regularMarketPrice: 205 },
-              timestamp: days.map((d) => d.epoch),
+              // Day 4 has missing/zero timestamp -> date=null -> excluded
+              timestamp: [days[0]!.epoch, days[1]!.epoch, days[2]!.epoch, days[3]!.epoch, 0, days[5]!.epoch, days[6]!.epoch],
               indicators: {
                 quote: [{
-                  open: [200, 201, null, 203, 204, 205],
-                  high: [205, 206, null, 208, 209, 210],
-                  low: [198, 199, null, 201, 202, 203],
-                  close: [202, 203, null, 205, 206, 207],
+                  open: [200, 201, null, 203, 203.5, 204, 205],
+                  high: [205, 206, null, 208, 208.5, 209, 210],
+                  low: [198, 199, null, 201, 201.5, 202, 203],
+                  close: [202, 203, null, 205, 205.5, 206, 207],
                   // Day 0: 0 (valid zero-volume); Day 1: null (ignored); Day 2: 0 with null OHLC (ignored);
-                  // Day 3: -100 (ignored); Day 4: 400_000 (valid); Day 5: todayStr 999_999 (excluded)
-                  volume: [0, null, 0, -100, 400_000, 999_999],
+                  // Day 3: -100 (ignored); Day 4: timestamp=0 / date=null (ignored);
+                  // Day 5: 400_000 (valid); Day 6: todayStr 999_999 (excluded)
+                  volume: [0, null, 0, -100, 5_000_000, 400_000, 999_999],
                 }],
               },
             }],
@@ -215,7 +245,7 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
 
     const bundle = await MarketService.fetchDailyHistoryBundle('CDSL', 'NSE', todayStr);
     assert.ok(bundle);
-    // Valid completed sessions: Day 0 (0) and Day 4 (400_000) -> mean = 200_000
+    // Valid completed sessions: Day 0 (0) and Day 5 (400_000) -> mean = 200_000
     assert.strictEqual(bundle.avgVolume, 200_000);
   });
 
