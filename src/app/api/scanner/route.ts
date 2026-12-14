@@ -13,7 +13,7 @@ import {
   isUniverseLiveForScanner,
   type ScannerUniverse,
 } from '@/lib/scanner-session';
-import { deriveScannerDirection } from '@/lib/scanner-direction';
+import { deriveScannerDirectionForRow } from '@/lib/scanner-direction';
 export const dynamic = 'force-dynamic';
 
 async function enrichWithOptionSuggestions(
@@ -473,14 +473,7 @@ export async function GET(request: NextRequest) {
       const cleanSymbol = r.symbol.split(':')[0];
       const risk = eventRisks[cleanSymbol];
 
-      const direction = deriveScannerDirection({
-        entry: r.entry,
-        sl: r.sl,
-        target: r.target,
-        tc: r.tc,
-        bc: r.bc,
-        signals: r.signalSummary ? r.signalSummary.split(',') : [],
-      });
+      const direction = deriveScannerDirectionForRow(r);
 
       return {
         ...r,
