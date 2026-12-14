@@ -42,6 +42,7 @@ Follow-up to DEEP_AUDIT_REPORT §1, which listed market tools and option logic a
 | OP-6 | P1 (risk policy) | BTST could select a contract **expiring the next session** | **Fixed** `749ffa2`: nearest expiry with ≥ 3 trading days (today and expiry inclusive; `OPTION_MIN_DTE_OVERNIGHT`); that expiry's chain is fetched explicitly. Decided on option-pricing grounds; production journal outcomes by DTE could not be read from the audit sandbox, so check them after deployment |
 | OP-7 | P2 | SL/target used fixed deltas by ITM depth regardless of IV, strike spacing or DTE | **Fixed** `749ffa2`: Black-Scholes at the contract's implied vol; SL/target = model value at stockSl/stockTarget at the next session (decay priced in). `THETA_EXCEEDS_TARGET` when the target can't beat decay. Depth table kept as fallback |
 | OP-8 | P3 | Expiry filter uses `symbol.includes(token)`; a weekly numeric token could in theory match inside a strike | Low risk; recommend an exact `prefix + token` match |
+| OP-9 | P3 | **Black-Scholes `r = 6%` and no dividend adjustment.** `src/lib/black-scholes.ts` uses European pricing with fixed `RISK_FREE_RATE = 0.06` and no dividend yield (`q = 0`). If a stock goes ex-dividend inside the contract life without strike adjustment, spot drops on the ex-date (CE target overestimated / SL underestimated; PE vice versa) | **Documented limitation** (no pricing change): production `MarketEvent` stores `EARNINGS` only (788 rows; 0 dividend/ex-dividend rows), so no ex-dividend calendar exists in the repo to flag contracts |
 
 ## 4. Verification
 
