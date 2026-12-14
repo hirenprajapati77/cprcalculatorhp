@@ -34,24 +34,34 @@ Added shared helper `computeAvgDailyVolume(entries, todayStr, lookback = 20)` in
 
 ---
 
-## 4. Live Parity Evidence (`2026-12-14`)
-On the first live session after deployment (`2026-12-14` morning, with `bundleSource=yahoo` active in logs after Fyers rate limits), comparing `VolumeTelemetry.avgVolume` across all 212 live `NIFTY_FNO` symbols against `DailyOhlcv` 20-day mean (`series='EQ'`, `< 2026-12-14`):
-- **209 / 212 symbols (98.6%):** Exact match (`< 0.01%` difference, e.g. `CDSL`, `SWIGGY`, `PIIND`, `TATAELXSI`, `JSWENERGY`, `CAMS`, `ANGELONE` all matched to `0.0000%` rounding precision).
-- **3 / 212 symbols (`>= 1%` difference):** Explained by upstream symbol/vendor differences over the exact same 20 sessions, not windowing mismatches:
-  1. **`ICICIPRULI` (`-27.65%`):** `DailyOhlcv` under `ICICIPRULI` stops on `2026-10-22` (`300` rows); post-rename NSE Bhavcopy rows (`2026-10-23`–`2026-12-11`, `34` rows) live under `ICICILIFE` (which Fyers/Yahoo already resolve live as `NSE:ICICILIFE-EQ`).
-  2. **`ADANIPOWER` (`-63.70%`):** Both feeds cover `2026-11-13`–`2026-12-11`; upstream Yahoo daily bar volume differs from NSE Bhavcopy (`DailyOhlcv` records a `1.173B`-share spike on `2026-12-08`).
-  3. **`TECHM` (`+22.75%`):** Both feeds cover `2026-11-13`–`2026-12-11`; upstream Yahoo Finance daily bar volume differs from NSE Bhavcopy over the 20-day window.
+## 4. Live Parity Evidence & Three-Source Outlier Check (`2026-12-14`)
+On the first live session after deployment (`2026-12-14` morning, with `bundleSource=yahoo` active in 95.5% of lookups), comparing `VolumeTelemetry.avgVolume` across all 212 live `NIFTY_FNO` symbols against `DailyOhlcv` 20-day mean (`series='EQ'`, `< 2026-12-14`):
+- **209 / 212 symbols (98.6%):** Exact match (`< 0.01%` difference; e.g., `CDSL`, `SWIGGY`, `PIIND`, `TATAELXSI`, `JSWENERGY`, `CAMS`, `ANGELONE` all matched to `0.0000%` rounding precision).
+- **3 / 212 symbols (`>= 1%` difference), verified directly against Fyers Data API (`resolution=D`):**
+  1. **`ICICIPRULI` (`-27.65%`):** `DailyOhlcv` under `ICICIPRULI` stops on `2026-10-22` (`300` rows); post-rename NSE Bhavcopy rows (`2026-10-23`–`2026-12-11`, `34` rows) live under `ICICILIFE`, which Fyers and Yahoo already resolve live as `NSE:ICICILIFE-EQ`.
+  2. **`TECHM` (`+22.75%` vs raw `DailyOhlcv`):** Corporate-action bonus on `2026-11-30` (`₹1,813.90 -> ₹950.50`). **Fyers daily (`5,275,932`) and Yahoo daily (`5,275,932.10`) match share-for-share** across all 20 sessions (`2026-11-13`–`2026-12-11`, adjusting pre-bonus prices by `0.5x` and volumes by `2.0x`), whereas `DailyOhlcv` stores **unadjusted** Bhavcopy (`4,298,125`). For live RVOL, the adjusted Fyers/Yahoo denominator is correct; any future switch to `DailyOhlcv` for live RVOL **must** use the corporate-action-adjusted series (`#358`/`#372`), not raw Bhavcopy.
+  3. **`ADANIPOWER` (`-63.70%` vs `DailyOhlcv`):** 19 of 20 sessions match identically across NSE Bhavcopy, Fyers, and Yahoo. On **`2026-12-08`**, **Fyers (`1,172,897,136` shares; 20d avg `84,283,197`) agrees 100% with NSE Bhavcopy (`1,172,897,136` shares; 20d avg `84,283,197`)**, whereas **Yahoo (`99,155,312` shares; 20d avg `30,596,106`)** is ~12x lower on that day. Thus Yahoo fallback inflates `ADANIPOWER` live RVOL by ~2.75x when active.
 
 ---
 
-## 5. Which Volume Averages Remain Separate
-PR #385 changed **only** `MarketService.fetchFyersDailyHistory()` and `MarketService.fetchYahooDailyHistory()` (which feed live intraday scanning, `MarketSnapshot`, `VolumeTelemetry`, and live `EntryManagerService` / `BtstRankingService` / `StbtRankingService`). The following compute their own denominators independently and were **not** modified:
-- **`src/lib/intraday-replay.ts` (`replaySymbol`):** Uses `DailyOhlcv` `daily.slice(ti - 20, ti)` (`20` completed EQ sessions strictly before `date`) — already matches the 20-session convention.
+## 5. Production Yahoo Fallback Rate & Proposed Pre-Open Cache Warmup
+- **Historical fallback prevalence:**
+  - `2026-12-09` PM2 logs: `bundleSource=yahoo: 15,248` vs `bundleSource=fyers: 448` (**`97.1%`** Yahoo fallback; `8,626` Fyers HTTP 429s).
+  - `2026-12-14` morning PM2 logs: `bundleSource=yahoo: 3,256` vs `bundleSource=fyers: 154` (**`95.5%`** Yahoo fallback; `1,793` Fyers HTTP 429s).
+  - *(Note: `Dec 8/10/11` PM2 out logs were cleared by deploy log flushes; `VolumeTelemetry` shows `FYERS_QUOTE` provenance on >98% of scans across `Dec 8/9/11/14`.)*
+- **Exact trigger:** On the cold `09:15 IST` scan (`cpr-scan`), `ScannerController` executes `batchSize = 5` concurrent `MarketService.getStockData()` calls after `prefetchFyersQuotes()`. Each symbol issues Fyers daily history + `15m` history (up to `10` HTTP calls/batch), immediately exceeding Fyers Standard plan's **5 requests/second** ceiling (`"You've reached the Standard plan limit of 5 requests/second"`) on the very first batch (`HDFCBANK`–`SBIN` succeed, `ICICIBANK` hits 429 and trips the 60s cooldown). Remaining symbols fall back to Yahoo and cache the Yahoo daily bundle in Redis for **8 hours**. `OpeningRangeVolume`, `SignalEvent`, and `IntradayBars` (`16:00 IST`) do not contribute to the `09:15` burst.
+- **Proposed follow-up (not implemented — separate approval required):** Warm `MarketService.fetchDailyHistoryBundle()` for the `NIFTY_FNO` universe before the `09:15 IST` open (e.g., `08:45–09:05 IST`) paced at `1.25 s` per call (`~4.5` minutes for `212` symbols, matching `IntradayBarsService` pacing) so the `09:15` scan hits warm Redis Fyers daily bundles without bursting Fyers rate limits.
+
+---
+
+## 6. Which Volume Averages Remain Separate
+PR #385 changed **only** `MarketService.fetchFyersDailyHistory()` and `MarketService.fetchYahooDailyHistory()`. The following compute their own denominators independently and were **not** modified:
+- **`src/lib/intraday-replay.ts` (`replaySymbol`):** Uses `DailyOhlcv` `daily.slice(ti - 20, ti)` (`20` completed EQ sessions strictly before `date`) — already matches the 20-session convention (unadjusted Bhavcopy).
 - **`src/lib/stock-btst-backtest.helper.ts` (`rollingAvgVolume`):** Computes rolling average volume from its `historyForAtr` slice.
 - **`src/services/backtest.service.ts` / `src/services/backtest/btst.service.ts`:** Compute rolling average volume from historical backtest windows (`rollingWindow` / `validHistory`).
 - **`src/services/market-tools/`:** Computes volume averages directly from adjusted `DailyOhlcv` history for Breakout / Pattern / Breadth tools.
 
 ---
 
-## 6. Known Limitation
+## 7. Known Limitation
 - `computeAvgDailyVolume()` averages whatever completed sessions exist (`>= 1`) with no minimum-session floor. Newly listed equities with fewer than 20 completed prior sessions can therefore yield noisy RVOL until 20 sessions accumulate; adding a minimum-session guard (e.g., 10 sessions) would require a separate proposal.
