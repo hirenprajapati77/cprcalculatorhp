@@ -88,7 +88,7 @@ Out-of-sample 2023–2026 detail:
 
 ## Limitations
 
-- **Survivorship (upper-bound):** historical point-in-time F&O constituent lists are not archived in the repo, so the study runs on today's 211 F&O stocks across 2016–2026. This introduces survivorship bias and overstates absolute returns — treat raw forward returns (e.g., Net 20d) as an **upper bound**. Excess-vs-universe partially controls for this, since both legs share the same surviving universe.
+- **Survivorship (upper-bound):** historical point-in-time F&O constituent lists are not archived in the repo, so the study runs on today's 211 F&O stocks across 2016–2026. This introduces survivorship bias and overstates absolute returns — treat raw forward returns (e.g., Net 20d) as an **upper bound**. Using the same surviving universe for both legs removes common survivorship drift, but does not remove F&O selection bias (e.g., stocks added after a rally).
 - **Overlap:** the same stock appears on consecutive days and 20-day windows overlap, so t-statistics are overstated
   (treat |t| < 3 as weak). Training-period evidence for RVOL_2_5X was weak (2016–2020 t 0.3).
 - **Daily bars:** the scanner runs after the close, so entry at the next open is realistic. Intraday breakout timing
