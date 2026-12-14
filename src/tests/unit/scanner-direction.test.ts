@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveScannerDirection } from '@/lib/scanner-direction';
+import { deriveScannerDirection, deriveScannerDirectionForRow } from '@/lib/scanner-direction';
 
 test('REGRESSION KPITTECH 2026-12-07: RSI_BEARISH no longer flips a long setup to SHORT', () => {
   assert.equal(
@@ -98,5 +98,51 @@ test('geometry conflict rate-limiter resets on IST midnight (18:30 UTC), not UTC
   } finally {
     console.warn = origWarn;
     globalThis.Date = origDate;
+  }
+});
+
+test('deriveScannerDirectionForRow logs clean symbol per row and does not collapse to UNKNOWN', () => {
+  const origWarn = console.warn;
+  const warnings: string[] = [];
+  console.warn = (msg?: unknown) => {
+    warnings.push(String(msg));
+  };
+  try {
+    const d1 = deriveScannerDirectionForRow({
+      symbol: 'RELIANCE:NSE',
+      entry: 100,
+      sl: 95,
+      target: 90,
+      tc: 100,
+      bc: 90,
+      signalSummary: 'BULLISH,BREAKOUT',
+    });
+    const d2 = deriveScannerDirectionForRow({
+      symbol: 'TCS:NSE',
+      entry: 200,
+      sl: 210,
+      target: 220,
+      tc: 210,
+      bc: 200,
+      signalSummary: 'BEARISH,BREAKDOWN',
+    });
+    const d1Repeat = deriveScannerDirectionForRow({
+      symbol: 'RELIANCE:NSE',
+      entry: 100,
+      sl: 95,
+      target: 90,
+      tc: 100,
+      bc: 90,
+      signalSummary: 'BULLISH,BREAKOUT',
+    });
+    assert.equal(d1, 'LONG');
+    assert.equal(d2, 'SHORT');
+    assert.equal(d1Repeat, 'LONG');
+    assert.equal(warnings.length, 2, 'two distinct symbols must emit two distinct warnings');
+    assert.match(warnings[0]!, /Geometry conflict for RELIANCE:/);
+    assert.match(warnings[1]!, /Geometry conflict for TCS:/);
+    assert.ok(!warnings.some((w) => w.includes('UNKNOWN')));
+  } finally {
+    console.warn = origWarn;
   }
 });

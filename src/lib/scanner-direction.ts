@@ -60,3 +60,27 @@ export function deriveScannerDirection(row: {
   if (bull && !bear) return 'LONG';
   return undefined;
 }
+
+/**
+ * Derive direction from a persisted ScannerResult row, stripping any exchange suffix
+ * so per-symbol geometry conflict warnings name the clean symbol rather than UNKNOWN.
+ */
+export function deriveScannerDirectionForRow(row: {
+  symbol: string;
+  entry: number | null;
+  sl: number | null;
+  target: number | null;
+  tc: number | null;
+  bc: number | null;
+  signalSummary?: string | null;
+}): 'LONG' | 'SHORT' | undefined {
+  return deriveScannerDirection({
+    symbol: row.symbol.split(':')[0],
+    entry: row.entry,
+    sl: row.sl,
+    target: row.target,
+    tc: row.tc,
+    bc: row.bc,
+    signals: row.signalSummary ? row.signalSummary.split(',') : [],
+  });
+}
