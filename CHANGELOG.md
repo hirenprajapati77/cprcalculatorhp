@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed, Hardened & Docs — 10–14 Dec: Intraday Capture Reliability, RVOL Parity, Scanner Direction, Crontab Repair & Audit (PRs #379–#388)
+
+- **Intraday Capture Reliability (`PRs #380, #382, #383, #384`):**
+  - **PR #380 (`99b9cc0d`):** Reported `captured`, `alreadyStored`, `incomplete`, and `skipped` counts separately in `IntradayBarsService.capture()`, keeping `alreadyStored` non-failing while marking empty or `< 10` bar responses incomplete.
+  - **PR #382 (`4c44fac8`), PR #383 (`8be215e0`), PR #384 (`8391ce0b`):** Paced Fyers history capture at `1,250 ms` (`48 req/min`) with bounded HTTP `429` retries (`Retry-After` support) and consistent `paceMs` on non-OK/exhausted responses; raised capture deadline to `480s` and `MarketCronScheduler` timeout to `510s` for the full `214`-symbol universe.
+- **Scanner & RVOL Consistency (`PRs #381, #385, #386`):**
+  - **PR #381 (`2280573a`):** Switched `scanner-direction.ts` geometry-conflict warning rate-limiter to `getISTDateString()`.
+  - **PR #385 (`a2130d21`):** Unified `MarketService.fetchFyersDailyHistory()` and `fetchYahooDailyHistory()` on a shared `computeAvgDailyVolume()` helper averaging the last `20` completed sessions strictly before today (excluding missing dates and negative/invalid volumes).
+  - **PR #386 (`8817181a`):** Added `deriveScannerDirectionForRow()` in `/api/scanner` so `cleanSymbol` is passed to the geometry-conflict warning.
+- **Documentation & Decision Memos (`PRs #379, #387, #388`):**
+  - **PR #379 (`64416b60`):** Documented PRs `#375–#378` in `CHANGELOG.md`.
+  - **PR #387 (`ffefa33a`):** Added retroactive decision memo `docs/decisions/rvol-20d-denominator-2026-12-11.md` documenting PR `#385`, `2026-12-14` live parity (`209/212` exact match, plus `ICICIPRULI`/`TECHM`/`ADANIPOWER` findings), and `95.5%`–`97.1%` Yahoo fallback root cause.
+  - **PR #388 (`f1025806`):** Added `docs/decisions/execution-variance-pct-2026-12-14.md` (`B#3`, Proposed), `B#5` survivorship/F&O selection upper-bound note in `docs/PATTERN_TIER_VALIDATION.md`, and `B#6` (`OP-9`) Black-Scholes `r = 6%` / zero-dividend limitation in `docs/MARKET_TOOLS_OPTIONS_REVIEW.md`.
+- **Production Operations & Dec 14 Read-Only Audit (No Trading-Rule Changes):**
+  - **Crontab repair:** Replaced `2` literal `${CRON_SECRET}` `auto-scan` lines via `ops/install_crontab.sh` (`20` entries, `0` literal `${CRON_SECRET}`, backup mode `600`).
+  - **Historical replay (`Dec 9–14`, fixed `212` equity symbols):** Compared `Dec 9–11` (`138` episodes) vs `Dec 9–14` (`193` episodes; `ICICIPRULI` skipped on `Dec 14` due to `ICICILIFE` Bhavcopy rename). At `score >= 75`: `7` alerted (`LIM` `4/7` filled, `100.0%` WR, `+0.680%` net; simulated `MKT_REAL` `85.7%` WR, `+0.720%` net, `1.156R`). Lower-threshold `Dec 14` replay rows (`DELHIVERY`, `MPHASIS` at `score = 50`) are `score >= 0` sweep diagnostics only, not production-eligible alerts.
+  - **Limitations & posture:** All `212` symbols have `< 30` episodes (`max = 19`); `MKT_REAL` and `LIM` reflect simulated bar-level execution (`0.12%` RT cost). Production remains unchanged in `SHADOW` mode (`1.50x` RVOL, `75` alert score).
+
 ### Fixed & Docs — 10 Dec: ORV Trading-Day Guard, Scanner Conflict Warning, Pace Regime & Audit Cleanup (PRs #375–#378)
 
 - **PR #378 (`5687d318`) — Pace Curve Regime Tagging (`scripts/pace-curve-fit.sql`):** Added `regime` (`pre_2026-12-07` / `from_2026-12-07`) so pre-Dec 7 CAS telemetry and post-Dec 7 continuous telemetry are not pooled.
