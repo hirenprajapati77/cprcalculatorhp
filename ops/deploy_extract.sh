@@ -103,6 +103,29 @@ for spec in "OrbEvent:orb-events" "PaceShadow:pace-shadow" "IntradaySetupShadow:
     || echo "  [WARN] archive of [$tag] failed; continuing"
 done
 
+echo "=== Archiving raw PM2 logs before flush (14-day retention) ==="
+# Only the active out/error logs are archived here; rotated .gz files stay on disk until pm2-logrotate expires them.
+# Run in an owner-only umask (077) subshell since raw logs can include error URLs or tokens.
+RAW_ARCH_DIR="$ARCH_HOME/pm2-raw-archive"
+RAW_TS="$(date -u +%Y%m%d-%H%M%S)"
+(
+  umask 077
+  mkdir -p "$RAW_ARCH_DIR"
+  for stream in out error; do
+    src_log="$ARCH_HOME/.pm2/logs/cpr-platform-${stream}.log"
+    if [ -s "$src_log" ]; then
+      gzip -c "$src_log" > "$RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz" \
+        && echo "  archived raw $stream log -> $RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz" \
+        || echo "  [WARN] raw $stream log archive failed; continuing"
+    fi
+  done
+) || echo "  [WARN] raw PM2 log archive failed; continuing"
+FYERS_CNT=$(zgrep -ch 'bundleSource=fyers' "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
+YAHOO_CNT=$(zgrep -ch 'bundleSource=yahoo' "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
+R429_CNT=$(zgrep -ch 'HTTP 429' "$ARCH_HOME"/.pm2/logs/cpr-platform-error*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
+echo "  provider summary before flush: bundleSource=fyers=$FYERS_CNT bundleSource=yahoo=$YAHOO_CNT http429=$R429_CNT"
+find "$RAW_ARCH_DIR" -type f -name '*.log.gz' -mtime +14 -delete 2>/dev/null || true
+
 echo "=== Flushing PM2 logs to clear historical spam ==="
 pm2 flush cpr-platform
 
