@@ -42,7 +42,7 @@ The figures below are from read-only single-day PM2 log and database snapshots o
 
 ## 3. Empirical Rate-Limit Test & Yahoo Data Guard
 
-- **Empirical rate-limit ramp test (after-hours, read-only):** `IntradayBars` (`214` calls at `1.25 s` = `48 req/min`) proves only that `48 req/min` is safe, not where the ceiling sits. Run short, after-hours paced bursts at escalating rates, noting the exact rate where the first `HTTP 429` appears, to establish a measured ceiling for the shared token bucket.
+- **Empirical rate-limit ramp test (after-hours, read-only, single run):** `IntradayBars` (`214` calls at `1.25 s` = `48 req/min`) proves only that `48 req/min` is safe, not where the ceiling sits. Run short paced bursts at escalating rates **once**, well after market close (never overnight into the pre-open window), and **stop immediately at the first `HTTP 429`** (do not retry harder) to measure the ceiling safely for the shared token bucket.
 - **Yahoo data guard (CA-adjusted cross-check):** Even with a `10–15m` Yahoo TTL, Yahoo will serve some bundles (and was ~12× lower on `ADANIPOWER` `2026-12-08`). Compare any Yahoo-sourced 20-day average against the **corporate-action-adjusted `DailyOhlcv`** 20-day average, logging (or preferring adjusted `DailyOhlcv`) when they diverge by `> 25%`. Must use the CA-adjusted series so recent splits/bonuses (`TECHM`) are not falsely flagged.
 
 ---
@@ -51,7 +51,7 @@ The figures below are from read-only single-day PM2 log and database snapshots o
 
 - `>= 90%` of symbols on a Fyers daily bundle by `09:20 IST`.
 - `>= 200` `OpeningRangeVolume` rows recorded by `10:00 IST`.
-- `HTTP 429` error lines below a stated daily ceiling (target `~0` outside transient bursts).
+- `< 100` `HTTP 429` error lines per day outside the first scan (down from thousands on Dec 14–15).
 - Cold first scan completes within a single `5`-minute cycle.
 
 ---
