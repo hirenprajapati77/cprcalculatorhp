@@ -5,6 +5,7 @@ import {
   MarketService,
   DAILY_CANDLES_CACHE_TTL_SEC,
   YAHOO_DAILY_CANDLES_CACHE_TTL_SEC,
+  YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC,
   DailyHistoryBundle,
 } from '../../services/market.service';
 import { CacheService } from '../../services/cache.service';
@@ -280,11 +281,15 @@ test('MarketService - Daily Candle Caching & Session TTL', async (suite) => {
     assert.strictEqual(bundle!.lastCandle.close, 3500);
     assert.strictEqual(bundle!.regularMarketPrice, 3500);
 
-    // Verify it was cached with 15-minute Yahoo fallback TTL
+    // Verify it was cached with 30–35m jittered Yahoo fallback TTL
     const cacheKey = MarketService.dailyCandlesCacheKey('INFY', 'NSE', '2026-09-27');
     const cachedEntry = memoryCache.get(cacheKey);
     assert.ok(cachedEntry, 'Yahoo fallback bundle must be cached');
-    assert.strictEqual(cachedEntry!.ttl, YAHOO_DAILY_CANDLES_CACHE_TTL_SEC);
+    assert.ok(
+      cachedEntry!.ttl! >= YAHOO_DAILY_CANDLES_CACHE_TTL_SEC &&
+      cachedEntry!.ttl! <= YAHOO_DAILY_CANDLES_CACHE_TTL_SEC + YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC,
+      `expected TTL in [1800, 2100], got ${cachedEntry!.ttl}`
+    );
     assert.strictEqual((cachedEntry!.value as DailyHistoryBundle).source, 'yahoo');
   });
 
@@ -454,11 +459,12 @@ test('MarketService - Daily Candle Caching & Session TTL', async (suite) => {
     assert.strictEqual(res2, res3, 'concurrent calls should coalesce to the exact same promise instance');
   });
 
-  await suite.test('YAHOO_DAILY_CANDLES_CACHE_TTL_SEC is 15 minutes (900 seconds)', () => {
-    assert.strictEqual(YAHOO_DAILY_CANDLES_CACHE_TTL_SEC, 900);
+  await suite.test('YAHOO_DAILY_CANDLES_CACHE_TTL_SEC is 30 minutes (1,800 seconds) with 5m max jitter', () => {
+    assert.strictEqual(YAHOO_DAILY_CANDLES_CACHE_TTL_SEC, 1800);
+    assert.strictEqual(YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC, 300);
   });
 
-  await suite.test('fetchDailyHistoryBundle: Yahoo fallback uses 15m TTL and skips Fyers cleanly while throttled', async () => {
+  await suite.test('fetchDailyHistoryBundle: Yahoo fallback uses 30-35m jittered TTL and skips Fyers cleanly while throttled', async () => {
     (env as { MARKET_DATA_MODE: string }).MARKET_DATA_MODE = 'live';
 
     const memoryCache = new Map<string, { value: unknown; ttl?: number | undefined }>();
@@ -506,7 +512,11 @@ test('MarketService - Daily Candle Caching & Session TTL', async (suite) => {
       const first = await MarketService.fetchDailyHistoryBundle('INFY', 'NSE', '2026-09-27');
       assert.strictEqual(first?.source, 'yahoo');
       const key = MarketService.dailyCandlesCacheKey('INFY', 'NSE', '2026-09-27');
-      assert.strictEqual(memoryCache.get(key)?.ttl, YAHOO_DAILY_CANDLES_CACHE_TTL_SEC);
+      const ttl1 = memoryCache.get(key)?.ttl;
+      assert.ok(
+        ttl1 !== undefined && ttl1 >= YAHOO_DAILY_CANDLES_CACHE_TTL_SEC && ttl1 <= YAHOO_DAILY_CANDLES_CACHE_TTL_SEC + YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC,
+        `expected TTL in [1800, 2100], got ${ttl1}`
+      );
 
       // Simulate mid-session cache expiry while Fyers is still inside cooldown
       memoryCache.delete(key);
@@ -514,7 +524,11 @@ test('MarketService - Daily Candle Caching & Session TTL', async (suite) => {
       const second = await MarketService.fetchDailyHistoryBundle('INFY', 'NSE', '2026-09-27');
       assert.strictEqual(second?.source, 'yahoo');
       assert.strictEqual(fyersHistoryCalls, callsBeforeExpiry, 'must not call Fyers while rate-limited');
-      assert.strictEqual(memoryCache.get(key)?.ttl, YAHOO_DAILY_CANDLES_CACHE_TTL_SEC);
+      const ttl2 = memoryCache.get(key)?.ttl;
+      assert.ok(
+        ttl2 !== undefined && ttl2 >= YAHOO_DAILY_CANDLES_CACHE_TTL_SEC && ttl2 <= YAHOO_DAILY_CANDLES_CACHE_TTL_SEC + YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC,
+        `expected TTL in [1800, 2100], got ${ttl2}`
+      );
     } finally {
       global.fetch = origFetch;
       YahooFinance.prototype.chart = origChart;
