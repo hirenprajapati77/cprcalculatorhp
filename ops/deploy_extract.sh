@@ -119,7 +119,7 @@ RAW_TS="$(date -u +%Y%m%d-%H%M%S)"
         || echo "  [WARN] raw $stream log archive failed; continuing"
     fi
   done
-)
+) || echo "  [WARN] raw PM2 log archive failed; continuing"
 FYERS_CNT=$(zgrep -ch 'bundleSource=fyers' "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
 YAHOO_CNT=$(zgrep -ch 'bundleSource=yahoo' "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
 R429_CNT=$(zgrep -ch 'HTTP 429' "$ARCH_HOME"/.pm2/logs/cpr-platform-error*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
