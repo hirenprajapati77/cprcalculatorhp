@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { getActiveMarketProfile } from '@/config/market-profile';
 import {
   Radar,
   Calculator,
@@ -44,6 +43,7 @@ interface ScannerTopStock {
 interface MarketStatusState {
   cashSessionState: 'LIVE' | 'PRESESSION' | 'CLOSED';
   isMarketOpen: boolean;
+  btstDiscoveryWindow?: { start: string; end: string };
 }
 
 interface SectorSummary {
@@ -134,6 +134,7 @@ export default function DashboardPage() {
           setMarketStatus({
             cashSessionState: data.cashSessionState || 'CLOSED',
             isMarketOpen: Boolean(data.isMarketOpen),
+            btstDiscoveryWindow: data.btstDiscoveryWindow,
           });
         }
       })
@@ -264,12 +265,9 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-xl font-bold text-text-primary">
-              {(() => {
-                const p = getActiveMarketProfile();
-                const fmt = (c: { hour: number; minute: number }) =>
-                  `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}`;
-                return `${fmt(p.discoveryStart)} – ${fmt(p.discoveryEndExclusive)}`;
-              })()}
+              {marketStatus.btstDiscoveryWindow?.start && marketStatus.btstDiscoveryWindow?.end
+                ? `${marketStatus.btstDiscoveryWindow.start} – ${marketStatus.btstDiscoveryWindow.end} IST`
+                : '—'}
             </span>
             <span className="text-[10px] text-blue-400 font-semibold">15m Window</span>
           </div>
