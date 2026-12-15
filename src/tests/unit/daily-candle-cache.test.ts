@@ -4,6 +4,7 @@ import YahooFinance from 'yahoo-finance2';
 import {
   MarketService,
   DAILY_CANDLES_CACHE_TTL_SEC,
+  YAHOO_DAILY_CANDLES_CACHE_TTL_SEC,
   DailyHistoryBundle,
 } from '../../services/market.service';
 import { CacheService } from '../../services/cache.service';
@@ -279,11 +280,11 @@ test('MarketService - Daily Candle Caching & Session TTL', async (suite) => {
     assert.strictEqual(bundle!.lastCandle.close, 3500);
     assert.strictEqual(bundle!.regularMarketPrice, 3500);
 
-    // Verify it was cached with 8-hour TTL
+    // Verify it was cached with 15-minute Yahoo fallback TTL
     const cacheKey = MarketService.dailyCandlesCacheKey('INFY', 'NSE', '2026-09-27');
     const cachedEntry = memoryCache.get(cacheKey);
     assert.ok(cachedEntry, 'Yahoo fallback bundle must be cached');
-    assert.strictEqual(cachedEntry!.ttl, 28800);
+    assert.strictEqual(cachedEntry!.ttl, YAHOO_DAILY_CANDLES_CACHE_TTL_SEC);
     assert.strictEqual((cachedEntry!.value as DailyHistoryBundle).source, 'yahoo');
   });
 
@@ -451,6 +452,74 @@ test('MarketService - Daily Candle Caching & Session TTL', async (suite) => {
     assert.deepStrictEqual(res2, res3, 'all concurrent calls should return identical candle data');
     assert.strictEqual(res1, res2, 'concurrent calls should coalesce to the exact same promise instance');
     assert.strictEqual(res2, res3, 'concurrent calls should coalesce to the exact same promise instance');
+  });
+
+  await suite.test('YAHOO_DAILY_CANDLES_CACHE_TTL_SEC is 15 minutes (900 seconds)', () => {
+    assert.strictEqual(YAHOO_DAILY_CANDLES_CACHE_TTL_SEC, 900);
+  });
+
+  await suite.test('fetchDailyHistoryBundle: Yahoo fallback uses 15m TTL and skips Fyers cleanly while throttled', async () => {
+    (env as { MARKET_DATA_MODE: string }).MARKET_DATA_MODE = 'live';
+
+    const memoryCache = new Map<string, { value: unknown; ttl?: number | undefined }>();
+    CacheService.get = async <T>(key: string): Promise<T | null> => {
+      const entry = memoryCache.get(key);
+      return (entry ? entry.value : null) as T | null;
+    };
+    CacheService.set = async (key: string, value: unknown, ttlSeconds?: number): Promise<void> => {
+      memoryCache.set(key, { value, ttl: ttlSeconds });
+    };
+
+    FyersAuthService.getAccessToken = async () => 'mock_fyers_token';
+    FyersAuthService.getCredentials = () => ({
+      appId: 'TESTAPP-100',
+      secretId: 'x',
+      redirectUrl: 'http://localhost',
+    });
+
+    let fyersHistoryCalls = 0;
+    const origFetch = global.fetch;
+    global.fetch = async (input: string | URL | Request): Promise<Response> => {
+      if (input.toString().includes('api-t1.fyers.in/data/history')) {
+        fyersHistoryCalls++;
+        return new Response(JSON.stringify({ s: 'error', code: -429, message: 'Rate limit exceeded' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return origFetch(input);
+    };
+
+    const origChart = YahooFinance.prototype.chart;
+    const baseTime = new Date('2026-07-01T00:00:00Z').getTime();
+    const yahooQuotes = Array.from({ length: 30 }, (_, i) => ({
+      date: new Date(baseTime + i * 86400000),
+      open: 100 + i,
+      high: 105 + i,
+      low: 95 + i,
+      close: 102 + i,
+      volume: 10000 + i * 100,
+    }));
+    YahooFinance.prototype.chart = (async () => ({ quotes: yahooQuotes })) as unknown as typeof YahooFinance.prototype.chart;
+
+    try {
+      const first = await MarketService.fetchDailyHistoryBundle('INFY', 'NSE', '2026-09-27');
+      assert.strictEqual(first?.source, 'yahoo');
+      const key = MarketService.dailyCandlesCacheKey('INFY', 'NSE', '2026-09-27');
+      assert.strictEqual(memoryCache.get(key)?.ttl, YAHOO_DAILY_CANDLES_CACHE_TTL_SEC);
+
+      // Simulate mid-session cache expiry while Fyers is still inside cooldown
+      memoryCache.delete(key);
+      const callsBeforeExpiry = fyersHistoryCalls;
+      const second = await MarketService.fetchDailyHistoryBundle('INFY', 'NSE', '2026-09-27');
+      assert.strictEqual(second?.source, 'yahoo');
+      assert.strictEqual(fyersHistoryCalls, callsBeforeExpiry, 'must not call Fyers while rate-limited');
+      assert.strictEqual(memoryCache.get(key)?.ttl, YAHOO_DAILY_CANDLES_CACHE_TTL_SEC);
+    } finally {
+      global.fetch = origFetch;
+      YahooFinance.prototype.chart = origChart;
+      (MarketService as unknown as { fyersRateLimitedUntilMs: number }).fyersRateLimitedUntilMs = 0;
+    }
   });
 });
 
