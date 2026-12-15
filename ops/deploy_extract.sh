@@ -103,6 +103,26 @@ for spec in "OrbEvent:orb-events" "PaceShadow:pace-shadow" "IntradaySetupShadow:
     || echo "  [WARN] archive of [$tag] failed; continuing"
 done
 
+echo "=== Archiving raw PM2 logs before flush (14-day retention) ==="
+RAW_ARCH_DIR="$ARCH_HOME/pm2-raw-archive"
+RAW_TS="$(date -u +%Y%m%d-%H%M%S)"
+mkdir -p "$RAW_ARCH_DIR"
+for stream in out error; do
+  src_log="$ARCH_HOME/.pm2/logs/cpr-platform-${stream}.log"
+  if [ -s "$src_log" ]; then
+    gzip -c "$src_log" > "$RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz" \
+      && echo "  archived raw $stream log -> $RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz" \
+      || echo "  [WARN] raw $stream log archive failed; continuing"
+  fi
+done
+OUT_LOG="$ARCH_HOME/.pm2/logs/cpr-platform-out.log"
+ERR_LOG="$ARCH_HOME/.pm2/logs/cpr-platform-error.log"
+FYERS_CNT=$(grep -c 'bundleSource=fyers' "$OUT_LOG" 2>/dev/null || echo 0)
+YAHOO_CNT=$(grep -c 'bundleSource=yahoo' "$OUT_LOG" 2>/dev/null || echo 0)
+R429_CNT=$(grep -c 'HTTP 429' "$ERR_LOG" 2>/dev/null || echo 0)
+echo "  provider summary before flush: bundleSource=fyers=$FYERS_CNT bundleSource=yahoo=$YAHOO_CNT http429=$R429_CNT"
+find "$RAW_ARCH_DIR" -type f -name '*.log.gz' -mtime +14 -delete 2>/dev/null || true
+
 echo "=== Flushing PM2 logs to clear historical spam ==="
 pm2 flush cpr-platform
 
