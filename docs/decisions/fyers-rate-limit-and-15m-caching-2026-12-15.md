@@ -37,3 +37,39 @@ The figures below are from read-only single-day PM2 log and database snapshots o
    - Fetch `openingCandle15m` (`09:15–09:30`) once per symbol after `09:35 IST` in a paced pass and cache until close.
    - Prefilter per-scan `15m` bar fetches to candidates near `tc`/`bc`/OR (with a test proving non-candidate signals are unchanged).
 5. **PM2 raw-log retention:** In `ops/deploy_extract.sh`, gzip raw `out` and `error` logs to a dated folder (`14`-day retention) before `pm2 flush`, and log a daily provider-count summary line.
+
+---
+
+## 3. Empirical Rate-Limit Test & Yahoo Data Guard
+
+- **Empirical rate-limit ramp test (after-hours, read-only):** `IntradayBars` (`214` calls at `1.25 s` = `48 req/min`) proves only that `48 req/min` is safe, not where the ceiling sits. Run short, after-hours paced bursts at escalating rates, noting the exact rate where the first `HTTP 429` appears, to establish a measured ceiling for the shared token bucket.
+- **Yahoo data guard (CA-adjusted cross-check):** Even with a `10–15m` Yahoo TTL, Yahoo will serve some bundles (and was ~12× lower on `ADANIPOWER` `2026-12-08`). Compare any Yahoo-sourced 20-day average against the **corporate-action-adjusted `DailyOhlcv`** 20-day average, logging (or preferring adjusted `DailyOhlcv`) when they diverge by `> 25%`. Must use the CA-adjusted series so recent splits/bonuses (`TECHM`) are not falsely flagged.
+
+---
+
+## 4. Acceptance Criteria (Over `5` Consecutive Sessions)
+
+- `>= 90%` of symbols on a Fyers daily bundle by `09:20 IST`.
+- `>= 200` `OpeningRangeVolume` rows recorded by `10:00 IST`.
+- `HTTP 429` error lines below a stated daily ceiling (target `~0` outside transient bursts).
+- Cold first scan completes within a single `5`-minute cycle.
+
+---
+
+## 5. Rollout Risk & Suggested Implementation Order
+
+- **Rollout risk:** Routing all Fyers calls through one shared limiter changes timing — a cold `212`-symbol scan paced under a tight ceiling could exceed `5` minutes and interact with cron-vs-scheduler claim windows. State expected cold-scan duration once the empirical ceiling is measured, and adjust scheduler timeouts if needed.
+- **Suggested implementation order (one small PR + test each, no market-hours deploy):**
+  1. **PM2 raw-log retention** (`ops/deploy_extract.sh` only, independent).
+  2. **Source-dependent Yahoo TTL** (`10–15m` for Yahoo bundles).
+  3. **Shared limiter including `15m` calls** (closes the cooldown bypass).
+  4. **Once-per-day `openingCandle15m`**, then **candidate-only `15m` fetch**.
+  5. **Pre-open warm-up** last (depends on verified rate limit).
+
+---
+
+## 6. Owner Decisions Pending
+
+- Approve all five implementation steps in principle, or only Steps 1–2 first.
+- Confirm the `5`-session acceptance criteria above.
+- Confirm whether the CA-adjusted Yahoo cross-check (`> 25%` guard) should be included in this track or tracked in a separate memo.
