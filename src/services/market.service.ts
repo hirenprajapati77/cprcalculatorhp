@@ -35,6 +35,8 @@ export interface HistoricalCandle {
 }
 
 export const DAILY_CANDLES_CACHE_TTL_SEC = 8 * 3600; // 8 hours (28,800s)
+export const YAHOO_DAILY_CANDLES_CACHE_TTL_SEC = 30 * 60; // 30 minutes (1,800s) base TTL for Yahoo fallback
+export const YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC = 5 * 60; // up to +5m jitter (1,800–2,100s) to spread retries
 export const AVG_VOLUME_LOOKBACK_SESSIONS = 20;
 
 export interface DailyVolumeEntry {
@@ -711,10 +713,13 @@ export class MarketService {
       bundle = await this.fetchYahooDailyHistory(cleanSym, market, effectiveToday);
     }
 
-    // 4. Cache on success (8-hour session TTL, fail-open)
+    // 4. Cache on success (8-hour TTL for Fyers, 30–35m jittered TTL for Yahoo fallback, fail-open)
     if (bundle) {
+      const ttlSec = bundle.source === 'yahoo'
+        ? YAHOO_DAILY_CANDLES_CACHE_TTL_SEC + Math.floor(Math.random() * (YAHOO_DAILY_CANDLES_CACHE_TTL_MAX_JITTER_SEC + 1))
+        : DAILY_CANDLES_CACHE_TTL_SEC;
       try {
-        await CacheService.set(cacheKey, bundle, DAILY_CANDLES_CACHE_TTL_SEC);
+        await CacheService.set(cacheKey, bundle, ttlSec);
       } catch (err) {
         if (this.shouldLogProviderError(`daily-cache-write:${cleanSym}`)) {
           console.warn(`[MarketService] Daily candle cache write failed for ${cleanSym}:`, err);
