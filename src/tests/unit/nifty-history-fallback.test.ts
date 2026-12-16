@@ -96,7 +96,11 @@ describe('NiftyHistoryService Fyers fallback', () => {
         new Response(
           JSON.stringify({
             s: 'ok',
-            candles: [[1731628800, 24000, 24100, 23950, 24050, 12345]],
+            candles: [
+              [1731628800, 24000, 24100, 23950, 24050, 12345],
+              [1731715200, 24000, 23900, 24100, 24050, 1000], // invalid geometry (high < low)
+              [1731801600, 0, 24100, 23950, 24050, 1000], // invalid non-positive open
+            ],
           }),
           { status: 200 }
         )) as typeof fetch;

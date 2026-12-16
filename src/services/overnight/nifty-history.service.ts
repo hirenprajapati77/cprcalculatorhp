@@ -2,6 +2,7 @@ import { getISTDateString } from '@/lib/market-hours';
 import { fetchWithDeadline } from '../../lib/fetch-with-deadline';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
 import { FyersAuthService } from '../fyers-auth.service';
+import { isValidOhlcvGeometry } from '../market-tools/historical-window-validation';
 
 export class NiftyHistoryService {
   private static memoryCache = new Map<string, OHLC[]>();
@@ -96,14 +97,17 @@ export class NiftyHistoryService {
       throw new Error(json.message ?? `Fyers API error: ${json.code ?? 'unknown'}`);
     }
 
-    return json.candles.map((c) => ({
-      date: getISTDateString(new Date(c[0] * 1000)),
-      open: c[1],
-      high: c[2],
-      low: c[3],
-      close: c[4],
-      volume: c[5] ?? 0,
-    }));
+    return json.candles
+      .filter((c) => Array.isArray(c) && c.length >= 5 && Number.isFinite(c[0]) && c[0] > 0)
+      .map((c) => ({
+        date: getISTDateString(new Date(c[0] * 1000)),
+        open: c[1],
+        high: c[2],
+        low: c[3],
+        close: c[4],
+        volume: c[5] ?? 0,
+      }))
+      .filter((candle) => isValidOhlcvGeometry(candle));
   }
 
   /**
