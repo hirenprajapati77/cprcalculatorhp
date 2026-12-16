@@ -1,5 +1,6 @@
 import { getISTDateString } from '@/lib/market-hours';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
+import { FyersAuthService } from '../fyers-auth.service';
 
 export class NiftyHistoryService {
   private static memoryCache = new Map<string, OHLC[]>();
@@ -21,13 +22,81 @@ export class NiftyHistoryService {
       return this.memoryCache.get(cacheKey)!;
     }
 
-    const history = await HistoricalProvider.getHistory('^NSEI', startDate, endDate);
+    let history: OHLC[] = [];
+    try {
+      history = await HistoricalProvider.getHistory('^NSEI', startDate, endDate);
+    } catch (err) {
+      console.warn('[NiftyHistory] Yahoo primary fetch failed:', err);
+    }
+
+    if (history.length < 21 && process.env.REGIME_FYERS_FALLBACK === 'true') {
+      console.warn(
+        `[NiftyHistory] Yahoo returned ${history.length} candles (need >= 21), attempting Fyers fallback`
+      );
+      try {
+        const fyersHistory = await this.fetchFromFyers(startStr, endStr);
+        if (fyersHistory.length >= 21) {
+          console.info(`[NiftyHistory] Fyers fallback succeeded (${fyersHistory.length} candles)`);
+          history = fyersHistory;
+        }
+      } catch (err) {
+        console.warn('[NiftyHistory] Fyers fallback failed:', err);
+      }
+    }
+
     this.memoryCache.set(cacheKey, history);
     if (this.memoryCache.size > this.MAX_CACHE_ENTRIES) {
       const oldest = this.memoryCache.keys().next().value;
       if (oldest) this.memoryCache.delete(oldest);
     }
     return history;
+  }
+
+  /**
+   * Fetches NIFTY 50 daily history from Fyers API v3 (NSE:NIFTY50-INDEX).
+   */
+  static async fetchFromFyers(fromDate: string, toDate: string): Promise<OHLC[]> {
+    const token = await FyersAuthService.getAccessToken();
+    const appId = process.env.FYERS_APP_ID;
+    if (!token || !appId) {
+      throw new Error('Fyers credentials unavailable');
+    }
+
+    const url =
+      `https://api-t1.fyers.in/data/history?` +
+      `symbol=${encodeURIComponent('NSE:NIFTY50-INDEX')}` +
+      `&resolution=D&date_format=1&range_from=${fromDate}&range_to=${toDate}`;
+
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `${appId}:${token}`,
+        Accept: 'application/json',
+      },
+    });
+
+    if (!res.ok) {
+      throw new Error(`Fyers API HTTP ${res.status}`);
+    }
+
+    const json = (await res.json()) as {
+      s?: string;
+      code?: number;
+      message?: string;
+      candles?: Array<[number, number, number, number, number, number?]>;
+    };
+
+    if (json.s !== 'ok' || !Array.isArray(json.candles)) {
+      throw new Error(json.message ?? `Fyers API error: ${json.code ?? 'unknown'}`);
+    }
+
+    return json.candles.map((c) => ({
+      date: getISTDateString(new Date(c[0] * 1000)),
+      open: c[1],
+      high: c[2],
+      low: c[3],
+      close: c[4],
+      volume: c[5] ?? 0,
+    }));
   }
 
   /**
