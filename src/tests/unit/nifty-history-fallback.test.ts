@@ -118,4 +118,28 @@ describe('NiftyHistoryService Fyers fallback', () => {
       else process.env.FYERS_APP_ID = origAppId;
     }
   });
+
+  it('does not cache when Yahoo throws and retries on next call', async () => {
+    let calls = 0;
+    HistoricalProvider.getHistory = async () => {
+      calls++;
+      if (calls === 1) throw new Error('Yahoo transient 503');
+      return makeCandles(25);
+    };
+
+    const start = new Date('2026-11-01T00:00:00Z');
+    const end = new Date('2026-12-15T00:00:00Z');
+
+    const first = await NiftyHistoryService.getNiftyHistory(start, end);
+    assert.equal(first.length, 0);
+    assert.equal(calls, 1);
+
+    const second = await NiftyHistoryService.getNiftyHistory(start, end);
+    assert.equal(second.length, 25);
+    assert.equal(calls, 2);
+
+    const third = await NiftyHistoryService.getNiftyHistory(start, end);
+    assert.equal(third.length, 25);
+    assert.equal(calls, 2);
+  });
 });

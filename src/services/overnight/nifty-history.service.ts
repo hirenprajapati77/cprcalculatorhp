@@ -1,4 +1,5 @@
 import { getISTDateString } from '@/lib/market-hours';
+import { fetchWithDeadline } from '../../lib/fetch-with-deadline';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
 import { FyersAuthService } from '../fyers-auth.service';
 
@@ -44,10 +45,12 @@ export class NiftyHistoryService {
       }
     }
 
-    this.memoryCache.set(cacheKey, history);
-    if (this.memoryCache.size > this.MAX_CACHE_ENTRIES) {
-      const oldest = this.memoryCache.keys().next().value;
-      if (oldest) this.memoryCache.delete(oldest);
+    if (history.length >= 21) {
+      this.memoryCache.set(cacheKey, history);
+      if (this.memoryCache.size > this.MAX_CACHE_ENTRIES) {
+        const oldest = this.memoryCache.keys().next().value;
+        if (oldest) this.memoryCache.delete(oldest);
+      }
     }
     return history;
   }
@@ -67,12 +70,16 @@ export class NiftyHistoryService {
       `symbol=${encodeURIComponent('NSE:NIFTY50-INDEX')}` +
       `&resolution=D&date_format=1&range_from=${fromDate}&range_to=${toDate}`;
 
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `${appId}:${token}`,
-        Accept: 'application/json',
+    const res = await fetchWithDeadline(
+      url,
+      {
+        headers: {
+          Authorization: `${appId}:${token}`,
+          Accept: 'application/json',
+        },
       },
-    });
+      10_000
+    );
 
     if (!res.ok) {
       throw new Error(`Fyers API HTTP ${res.status}`);
