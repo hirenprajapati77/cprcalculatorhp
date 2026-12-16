@@ -52,7 +52,7 @@ describe('synthetic / thin-data quality flags', () => {
       reason: null,
       severity: 0,
       source: 'NONE' as const,
-      confidence: 1,
+      confidence: 'HIGH' as const,
     };
 
     const clean = SignalQualityService.evaluateSignal(baseStock, 'LONG', 90, 20, regime, 100, noEvent, noEvent, 1.5);
