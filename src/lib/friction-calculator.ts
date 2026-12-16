@@ -225,7 +225,7 @@ export function calculateIntradayFriction(
 export function estimateOptionPremiumFriction(
   entryPremium: number,
   exitPremium: number,
-  quantity = 1,
+  quantity: number,
   tierId: OptionPremiumFrictionTier = FRICTION_MODELS.OPTION_PREMIUM.DEFAULT_TIER,
   isShortOption = false
 ): FrictionBreakdown {
