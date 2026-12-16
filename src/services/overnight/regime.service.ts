@@ -1,5 +1,6 @@
 import { calculateATR } from '@/lib/atr';
 import { safeRatio } from '@/lib/math';
+import { REGIME_VOLATILITY_HIGH_THRESHOLD_PCT } from '@/config/trading-constants';
 import { NiftyHistoryService } from './nifty-history.service';
 
 // Requires 6 candles to compute a 5-day return.
@@ -77,7 +78,7 @@ export class RegimeService {
       const atr = calculateATR(history.slice(-15), latest.close);
       const atrPct = safeRatio(atr, latest.close, 0) * 100;
       // Nifty typically ranges 0.5% to 1.5% daily. > 1.2% is high volatility.
-      const volatility: 'HIGH' | 'LOW' = atrPct > 1.2 ? 'HIGH' : 'LOW';
+      const volatility: 'HIGH' | 'LOW' = atrPct > REGIME_VOLATILITY_HIGH_THRESHOLD_PCT ? 'HIGH' : 'LOW';
 
       const regime: MarketRegime = { trend, volatility, score, niftyReturn5d, reliable: true };
 
