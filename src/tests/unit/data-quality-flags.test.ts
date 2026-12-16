@@ -46,7 +46,14 @@ describe('synthetic / thin-data quality flags', () => {
     } as never;
 
     const regime = { trend: 'BULL' as const, volatility: 'LOW' as const, reliable: true, score: 80, atrPct: 0.8, niftyReturn5d: 1.5 };
-    const noEvent = { hasEvent: false, riskLevel: 'NONE' as const, reason: null };
+    const noEvent = {
+      hasEvent: false,
+      riskLevel: 'NONE' as const,
+      reason: null,
+      severity: 'NONE' as const,
+      source: 'NONE' as const,
+      confidence: 1,
+    };
 
     const clean = SignalQualityService.evaluateSignal(baseStock, 'LONG', 90, 20, regime, 100, noEvent, noEvent, 1.5);
     assert.equal(clean.qualityBucket, 'TRADEABLE');
