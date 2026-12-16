@@ -1,10 +1,11 @@
 import { calculateATR } from '@/lib/atr';
 import { safeRatio } from '@/lib/math';
-import { REGIME_VOLATILITY_HIGH_THRESHOLD_PCT } from '@/config/trading-constants';
 import { NiftyHistoryService } from './nifty-history.service';
 
 // Requires 6 candles to compute a 5-day return.
 export const RS_LOOKBACK = 5;
+/** NIFTY 14-day ATR% threshold above which market regime volatility is classified as HIGH. */
+export const REGIME_VOLATILITY_HIGH_THRESHOLD_PCT = 1.2;
 
 export interface MarketRegime {
   trend: 'BULL' | 'BEAR' | 'CHOPPY';

@@ -25,9 +25,6 @@ export const VOLUME_THRESHOLDS = {
  */
 export const ORB_CUTOFF_MINUTE = 690;
 
-/** NIFTY 14-day ATR% threshold above which market regime volatility is classified as HIGH. */
-export const REGIME_VOLATILITY_HIGH_THRESHOLD_PCT = 1.2;
-
 /** Intraday BREAKOUT/BREAKDOWN confirmation (see src/lib/breakout-confirm.ts). */
 export const BREAKOUT_CONFIRMATION = {
   /** Gap continuation (never traded TC/BC) must hold this long. */
