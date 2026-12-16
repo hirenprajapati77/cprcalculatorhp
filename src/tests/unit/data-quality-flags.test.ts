@@ -50,7 +50,7 @@ describe('synthetic / thin-data quality flags', () => {
       hasEvent: false,
       riskLevel: 'NONE' as const,
       reason: null,
-      severity: 'NONE' as const,
+      severity: 0,
       source: 'NONE' as const,
       confidence: 1,
     };
