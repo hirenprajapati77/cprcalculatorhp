@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed, Hardened & Docs — 15–16 Dec: Market-Data Resilience, BTST Window & Regime/VPA/Friction Hardening (PRs #390–#399)
+
+- **Market-Data & Ops Resilience (`PRs #390, #391, #392, #394`):**
+  - **PR #390 (`b7e79ab`):** Added Fyers rate-limit / Yahoo fallback remediation memo (`docs/decisions/fyers-429-and-yahoo-fallback-2026-12-15.md`).
+  - **PR #391 (`dbb8c9a0`):** Added fail-open PM2 raw-log archival (owner-only `0700`/`0600`, 14-day retention) in `ops/deploy_extract.sh` before `pm2 flush`.
+  - **PR #392 (`c1e20ea9`), PR #394 (`1eb6e373`):** Replaced the 8-hour Yahoo daily-bundle cache lock-in with a jittered `90–150m` TTL while keeping Fyers bundles at 8 hours.
+- **Dashboard & BTST Window (`PR #393`):**
+  - **PR #393 (`33de6fbf`):** Exposed server-side `btstDiscoveryWindow` from `/api/market-status` and removed client-side `getActiveMarketProfile()` from `src/app/page.tsx`.
+- **VPA, Friction & Regime Hardening (`PRs #395, #396, #397, #398, #399`):**
+  - **PR #395 (`5084549b`):** Guarded missing/non-positive `close`/`ltp` in `buildVpaInputs()` with a warning log instead of silently zeroing `close`.
+  - **PR #396 (`3db43d82`):** Required explicit `quantity` in `estimateOptionPremiumFriction()` and extracted `REGIME_VOLATILITY_HIGH_THRESHOLD_PCT = 1.2` in `regime.service.ts`.
+  - **PR #397 (`b6ce04c9`), PR #398 (`68c3d315`), PR #399 (`f2954e5d`):** Added feature-flagged Fyers (`NSE:NIFTY50-INDEX`) fallback in `NiftyHistoryService.getNiftyHistory()` (`REGIME_FYERS_FALLBACK=false` by default), prevented caching empty/short (`< 21`) Yahoo results, bounded Fyers requests with `fetchWithDeadline(..., 10_000)`, and validated Fyers candles with `isValidOhlcvGeometry()`.
+
 ### Fixed, Hardened & Docs — 10–14 Dec: Intraday Capture Reliability, RVOL Parity, Scanner Direction, Crontab Repair & Audit (PRs #379–#388)
 
 - **Intraday Capture Reliability (`PRs #380, #382, #383, #384`):**
