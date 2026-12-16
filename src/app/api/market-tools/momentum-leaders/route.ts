@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MomentumLeadersService } from '@/services/market-tools/momentum-leaders.service';
 import { isAuthorizedForRefresh } from '@/lib/market-tools-refresh-auth';
+import { runWithMarketToolsGuard } from '@/lib/market-tools-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,30 +101,37 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const report = await MomentumLeadersService.getMomentumLeadersReport(forceRefresh, universe);
+    return await runWithMarketToolsGuard(
+      request,
+      'momentum-leaders',
+      async () => {
+        const report = await MomentumLeadersService.getMomentumLeadersReport(forceRefresh, universe);
 
-    let filteredStocks = report.allStocks;
+        let filteredStocks = report.allStocks;
 
-    if (tierFilter !== 'ALL') {
-      filteredStocks = filteredStocks.filter((s) => s.tier === tierFilter);
-    }
+        if (tierFilter !== 'ALL') {
+          filteredStocks = filteredStocks.filter((s) => s.tier === tierFilter);
+        }
 
-    if (windowLeaderFilter !== 'ALL') {
-      const minWindows = parseInt(windowLeaderFilter, 10);
-      filteredStocks = filteredStocks.filter((s) => s.leaderWindowCount >= minWindows);
-    }
+        if (windowLeaderFilter !== 'ALL') {
+          const minWindows = parseInt(windowLeaderFilter, 10);
+          filteredStocks = filteredStocks.filter((s) => s.leaderWindowCount >= minWindows);
+        }
 
-    if (sectorFilter !== 'ALL') {
-      filteredStocks = filteredStocks.filter((s) => s.sector === sectorFilter);
-    }
+        if (sectorFilter !== 'ALL') {
+          filteredStocks = filteredStocks.filter((s) => s.sector === sectorFilter);
+        }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...report,
-        allStocks: filteredStocks.slice(0, limit),
+        return {
+          success: true,
+          data: {
+            ...report,
+            allStocks: filteredStocks.slice(0, limit),
+          },
+        };
       },
-    });
+      { skipCache: forceRefresh }
+    );
   } catch (err) {
     console.error('[API:MarketTools:MomentumLeaders] Error:', err);
     return NextResponse.json(

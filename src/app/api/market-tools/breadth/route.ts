@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { MarketBreadthService } from '@/services/market-tools/market-breadth.service';
 import { isAuthorizedForRefresh } from '@/lib/market-tools-refresh-auth';
+import { runWithMarketToolsGuard } from '@/lib/market-tools-guard';
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,11 +16,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const breadthReport = await MarketBreadthService.getMarketBreadth(refresh);
-    return NextResponse.json({
-      success: true,
-      data: breadthReport,
-    });
+    return await runWithMarketToolsGuard(
+      request,
+      'breadth',
+      async () => {
+        const breadthReport = await MarketBreadthService.getMarketBreadth(refresh);
+        return {
+          success: true,
+          data: breadthReport,
+        };
+      },
+      { skipCache: refresh }
+    );
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return NextResponse.json(
