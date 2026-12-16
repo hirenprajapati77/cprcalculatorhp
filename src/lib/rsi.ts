@@ -25,17 +25,7 @@ export function calculateRSI(
   history: RsiCandle[],
   period: number = DEFAULT_RSI_PERIOD
 ): number {
-  return calculateRsiWithMeta(history, period).rsi;
-}
-
-/**
- * Same as calculateRSI, but also reports whether the neutral 50 fallback was used.
- */
-export function calculateRsiWithMeta(
-  history: RsiCandle[],
-  period: number = DEFAULT_RSI_PERIOD
-): { rsi: number; neutralFallback: boolean } {
-  if (history.length < period + 1) return { rsi: 50, neutralFallback: true };
+  if (history.length < period + 1) return 50; // neutral fallback
 
   const closes = history.map((c) => c.close);
 
@@ -46,7 +36,7 @@ export function calculateRsiWithMeta(
   }
 
   // Need at least `period` change values
-  if (changes.length < period) return { rsi: 50, neutralFallback: true };
+  if (changes.length < period) return 50;
 
   // 2. Seed: simple average of first `period` gains/losses
   let avgGain = 0;
@@ -67,9 +57,9 @@ export function calculateRsiWithMeta(
   }
 
   // 4. RSI
-  if (avgLoss === 0) return { rsi: 100, neutralFallback: false };
+  if (avgLoss === 0) return 100;
   const rs = avgGain / avgLoss;
-  return { rsi: 100 - 100 / (1 + rs), neutralFallback: false };
+  return 100 - 100 / (1 + rs);
 }
 
 /**

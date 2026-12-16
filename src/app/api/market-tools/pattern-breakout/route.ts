@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
           },
         };
       },
-      { skipCache: forceRefresh }
+      { skipCache: forceRefresh, cacheParams: { pattern: patternFilter, status: statusFilter, tier: tierFilter, limit } }
     );
   } catch (err) {
     console.error('[API:MarketTools:PatternBreakout] Error:', err);

@@ -25,15 +25,15 @@ describe('market-tools-guard', () => {
       return { success: true, data: { count: calls } };
     };
 
-    const req1 = new NextRequest('http://localhost:3000/api/market-tools/breadth?limit=50');
-    const res1 = await runWithMarketToolsGuard(req1, 'breadth', compute);
+    const req1 = new NextRequest('http://localhost:3000/api/market-tools/breadth?limit=50&unused=foo');
+    const res1 = await runWithMarketToolsGuard(req1, 'breadth', compute, { cacheParams: { limit: 50 } });
     assert.equal(res1.status, 200);
     assert.equal(calls, 1);
 
-    const req2 = new NextRequest('http://localhost:3000/api/market-tools/breadth?limit=50');
-    const res2 = await runWithMarketToolsGuard(req2, 'breadth', compute);
+    const req2 = new NextRequest('http://localhost:3000/api/market-tools/breadth?limit=50&unused=bar');
+    const res2 = await runWithMarketToolsGuard(req2, 'breadth', compute, { cacheParams: { limit: 50 } });
     assert.equal(res2.status, 200);
-    assert.equal(calls, 1); // cache hit
+    assert.equal(calls, 1); // cache hit despite unknown query param varying
   });
 
   it('returns 429 with Retry-After when rate limit is exceeded', async () => {

@@ -85,11 +85,6 @@ export interface DailyHistoryBundle {
 export interface MarketStockData {
   /** True when ATR fell back to the flat 2%-of-close default (fewer than 2 candles). Set by the overnight scan. */
   isSyntheticAtr?: boolean;
-  dataQuality?: {
-    syntheticAtr?: boolean;
-    neutralRsiFallback?: boolean;
-    thinHistory?: boolean;
-  };
   /** Median opening-range (09:15-09:30) volume of the last sessions; set by ScannerController. */
   orVolumeBaseline?: number | null;
   /** Sessions behind orVolumeBaseline (5-10). */

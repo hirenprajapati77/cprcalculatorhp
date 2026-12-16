@@ -93,9 +93,7 @@ export class SignalQualityService {
     if (maxSeverityEvent.confidence === 'UNKNOWN') watchlistReasons.push('EVENT_CALENDAR_UNAVAILABLE');
     if (stock.dataProvenance?.mixedProviders) watchlistReasons.push('MIXED_DATA_PROVIDERS');
     if (stock.dataProvenance?.fallbackActive) watchlistReasons.push('FALLBACK_DATA_PROVIDER');
-    if (stock.isSyntheticAtr || stock.dataQuality?.syntheticAtr) watchlistReasons.push('SYNTHETIC_ATR');
-    if (stock.dataQuality?.neutralRsiFallback) watchlistReasons.push('NEUTRAL_RSI_FALLBACK');
-    if (stock.dataQuality?.thinHistory) watchlistReasons.push('THIN_HISTORY');
+    if (stock.isSyntheticAtr) watchlistReasons.push('SYNTHETIC_ATR');
     // STBT is watchlist-only (owner decision 2026-12-07): negative after costs in every walk-forward period
     // (2016-2026, also with the production regime rule) and 34% win / -3.7% net in the live journal.
     // Set STBT_TRADEABLE=true to restore. See docs/decisions/signal-quality-2026-12-07.md.

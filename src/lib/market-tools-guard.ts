@@ -14,9 +14,11 @@ interface LruEntry {
 }
 
 const lruCache = new Map<string, LruEntry>();
+let warnedTrustProxy = false;
 
 export function _resetMarketToolsGuardForTesting(): void {
   lruCache.clear();
+  warnedTrustProxy = false;
 }
 
 function getLru(key: string): string | null {
@@ -54,6 +56,11 @@ export async function checkMarketToolsRateLimit(
   }
 
   const trustProxy = process.env.TRUST_PROXY === 'true' || env.TRUST_PROXY === 'true';
+  const isProduction = process.env.NODE_ENV === 'production' || env.NODE_ENV === 'production';
+  if (isProduction && !trustProxy && !warnedTrustProxy) {
+    warnedTrustProxy = true;
+    console.warn('[MarketToolsRateLimit] rate limit keyed on 127.0.0.1 — all clients share one bucket');
+  }
   const ip = resolveClientIp(request.headers, trustProxy) || '127.0.0.1';
   const key = `rate_limit:market_tools:${ip}`;
 
@@ -70,7 +77,7 @@ export async function runWithMarketToolsGuard<T>(
   request: NextRequest,
   routeName: string,
   computeFn: () => Promise<T>,
-  options?: { skipCache?: boolean }
+  options?: { skipCache?: boolean; cacheParams?: Record<string, string | number | boolean> }
 ): Promise<NextResponse> {
   const rl = await checkMarketToolsRateLimit(request);
   if (!rl.allowed) {
@@ -80,10 +87,10 @@ export async function runWithMarketToolsGuard<T>(
     );
   }
 
-  const { searchParams } = new URL(request.url);
-  const sortedParams = Array.from(searchParams.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`)
+  const paramsObj = options?.cacheParams ?? {};
+  const sortedParams = Object.keys(paramsObj)
+    .sort()
+    .map((k) => `${k}=${String(paramsObj[k])}`)
     .join('&');
   const cacheKey = `market_tools:resp:${routeName}:${sortedParams}`;
 

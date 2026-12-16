@@ -130,7 +130,7 @@ export async function GET(request: NextRequest) {
           },
         };
       },
-      { skipCache: forceRefresh }
+      { skipCache: forceRefresh, cacheParams: { universe, tier: tierFilter, windows: windowLeaderFilter, sector: sectorFilter, limit } }
     );
   } catch (err) {
     console.error('[API:MarketTools:MomentumLeaders] Error:', err);

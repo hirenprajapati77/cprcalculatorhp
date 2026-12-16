@@ -22,26 +22,13 @@ export function calculateATR(
   currentClose: number,
   period: number = DEFAULT_ATR_PERIOD
 ): number {
-  return calculateAtrWithMeta(history, currentClose, period).atr;
-}
-
-/**
- * Same as calculateATR, but also reports whether the synthetic 2%-of-close fallback was used.
- */
-export function calculateAtrWithMeta(
-  history: HistoryCandle[],
-  currentClose: number,
-  period: number = DEFAULT_ATR_PERIOD
-): { atr: number; synthetic: boolean } {
   // Default to 2% of close if history is insufficient
   let atr = currentClose * 0.02;
-  let synthetic = true;
 
   const window = history.slice(-(period + 1));
   const wlen = window.length;
 
   if (wlen >= 2) {
-    synthetic = false;
     let trueRangeSum = 0;
     for (let i = 1; i < wlen; i++) {
       const high = window[i].high;
@@ -57,7 +44,7 @@ export function calculateAtrWithMeta(
     atr = trueRangeSum / (wlen - 1);
   }
 
-  return { atr, synthetic };
+  return atr;
 }
 
 /**

@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
           },
         };
       },
-      { skipCache: forceRefresh }
+      { skipCache: forceRefresh, cacheParams: { window: windowFilter, limit } }
     );
   } catch (err) {
     console.error('[API:MarketTools:Breakout] Error:', err);
