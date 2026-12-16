@@ -65,6 +65,19 @@ describe('VPA math helpers', () => {
     );
     assert.ok(buildVpaInputs('LONG', { ...stock, volume: 100_000 }, { bc: 98, tc: 102 }));
   });
+
+  it('buildVpaInputs returns null when both ltp and close are missing or non-positive', () => {
+    const base = {
+      open: 100,
+      high: 110,
+      low: 90,
+      volume: 100_000,
+      avgVolume: 100_000,
+    };
+    assert.equal(buildVpaInputs('LONG', base, { bc: 98, tc: 102 }), null);
+    assert.equal(buildVpaInputs('LONG', { ...base, ltp: 0, close: 0 }, { bc: 98, tc: 102 }), null);
+    assert.equal(buildVpaInputs('LONG', { ...base, ltp: -5 }, { bc: 98, tc: 102 }), null);
+  });
 });
 
 describe('scoreVpaBreakoutConfirm', () => {

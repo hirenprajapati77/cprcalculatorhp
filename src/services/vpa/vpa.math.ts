@@ -58,6 +58,11 @@ export function buildVpaInputs(
   cpr: { bc: number; tc: number }
 ): VpaMarketInputs | null {
   const close = stock.ltp ?? stock.close ?? 0;
+
+  if (!Number.isFinite(close) || close <= 0) {
+    console.warn('[VPA] Missing or non-positive close/LTP — skipping VPA');
+    return null;
+  }
   
   // Guard against physical impossibility in initial candle values
   if (
