@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MultiYearBreakoutService } from '@/services/market-tools/multi-year-breakout.service';
 import { isAuthorizedForRefresh } from '@/lib/market-tools-refresh-auth';
+import { runWithMarketToolsGuard } from '@/lib/market-tools-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,28 +62,35 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const report = await MultiYearBreakoutService.getBreakoutReport(forceRefresh);
+    return await runWithMarketToolsGuard(
+      request,
+      'breakout',
+      async () => {
+        const report = await MultiYearBreakoutService.getBreakoutReport(forceRefresh);
 
-    let filteredStocks = report.stocks;
-    if (windowFilter !== 'ALL') {
-      filteredStocks = report.stocks.filter((s) => {
-        if (windowFilter === '1Y') return s.breakout1Y === true;
-        if (windowFilter === '2Y') return s.breakout2Y === true;
-        if (windowFilter === '3Y') return s.breakout3Y === true;
-        if (windowFilter === '5Y') return s.breakout5Y === true;
-        if (windowFilter === '10Y') return s.breakout10Y === true;
-        if (windowFilter === 'ATH') return s.breakoutATH === true;
-        return true;
-      });
-    }
+        let filteredStocks = report.stocks;
+        if (windowFilter !== 'ALL') {
+          filteredStocks = report.stocks.filter((s) => {
+            if (windowFilter === '1Y') return s.breakout1Y === true;
+            if (windowFilter === '2Y') return s.breakout2Y === true;
+            if (windowFilter === '3Y') return s.breakout3Y === true;
+            if (windowFilter === '5Y') return s.breakout5Y === true;
+            if (windowFilter === '10Y') return s.breakout10Y === true;
+            if (windowFilter === 'ATH') return s.breakoutATH === true;
+            return true;
+          });
+        }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        ...report,
-        stocks: filteredStocks.slice(0, limit),
+        return {
+          success: true,
+          data: {
+            ...report,
+            stocks: filteredStocks.slice(0, limit),
+          },
+        };
       },
-    });
+      { skipCache: forceRefresh, cacheParams: { window: windowFilter, limit } }
+    );
   } catch (err) {
     console.error('[API:MarketTools:Breakout] Error:', err);
     return NextResponse.json(

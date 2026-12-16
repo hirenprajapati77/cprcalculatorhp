@@ -7,6 +7,15 @@ const globalForPrisma = globalThis as unknown as {
 // Create the client lazily only when accessed
 function getPrismaClient() {
   if (!globalForPrisma.prisma) {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.DATABASE_URL &&
+      !process.env.DATABASE_URL.includes('connection_limit=')
+    ) {
+      console.warn(
+        '[Prisma] DATABASE_URL lacks connection_limit in production; consider appending ?connection_limit=5'
+      );
+    }
     globalForPrisma.prisma = new PrismaClient();
   }
   return globalForPrisma.prisma;
