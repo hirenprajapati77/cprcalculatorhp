@@ -50,20 +50,25 @@ export interface DailyVolumeEntry {
  * Excludes missing dates (`null`/empty), `todayStr` or later (even after 15:30 IST),
  * and invalid/negative entries; sorts chronologically before taking the latest `lookback`.
  */
+/** Minimum completed sessions required for avgVolume; fewer returns 0 (ineligible via avgVolume < 100000 gate). */
+export const AVG_VOLUME_MIN_SESSIONS = 10;
+
 export function computeAvgDailyVolume(
   entries: ReadonlyArray<DailyVolumeEntry>,
   todayStr: string,
   lookback: number = AVG_VOLUME_LOOKBACK_SESSIONS
 ): number {
-  const completed: Array<{ date: string; volume: number }> = [];
+  const byDate = new Map<string, number>();
   for (const e of entries) {
     if (!e.date || e.date >= todayStr) continue;
     if (typeof e.volume !== 'number' || !Number.isFinite(e.volume) || e.volume < 0) continue;
-    completed.push({ date: e.date, volume: e.volume });
+    byDate.set(e.date, e.volume);
   }
-  completed.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const completed = Array.from(byDate.entries())
+    .map(([date, volume]) => ({ date, volume }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const window = completed.slice(-lookback);
-  if (window.length === 0) return 0;
+  if (window.length < AVG_VOLUME_MIN_SESSIONS) return 0;
   return window.reduce((sum, e) => sum + e.volume, 0) / window.length;
 }
 
