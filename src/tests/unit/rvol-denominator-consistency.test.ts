@@ -77,10 +77,11 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
       0
     );
 
-    // Zero-volume valid day included; null/undefined/NaN/Infinity/negative excluded
+    // Zero-volume valid day included; null/undefined/NaN/Infinity/negative excluded (10 valid sessions total)
     assert.strictEqual(
       computeAvgDailyVolume(
         [
+          ...Array.from({ length: 8 }, (_, i) => ({ date: `2026-05-${String(i + 10).padStart(2, '0')}`, volume: 100_000 })),
           { date: '2026-06-01', volume: 0 },
           { date: '2026-06-02', volume: null },
           { date: '2026-06-03', volume: undefined },
