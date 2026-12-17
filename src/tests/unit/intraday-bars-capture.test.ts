@@ -85,7 +85,7 @@ test('IntradayBarsService.capture marks empty candles and <10 bars as incomplete
   try {
     globalThis.fetch = (async () => new Response(JSON.stringify({ s: 'ok', candles: [] }), { status: 200 })) as typeof fetch;
     const emptyRes = await IntradayBarsService.capture('2026-12-09', '2026-12-09', { symbols: ['INFY'] });
-    assert.equal(emptyRes.success, false);
+    assert.equal(emptyRes.success, true);
     assert.equal(emptyRes.incomplete, 1);
     assert.equal(emptyRes.reason, 'incomplete_bars');
 
@@ -94,7 +94,7 @@ test('IntradayBarsService.capture marks empty candles and <10 bars as incomplete
         status: 200,
       })) as typeof fetch;
     const shortRes = await IntradayBarsService.capture('2026-12-09', '2026-12-09', { symbols: ['INFY'] });
-    assert.equal(shortRes.success, false);
+    assert.equal(shortRes.success, true);
     assert.equal(shortRes.incomplete, 1);
     assert.equal(shortRes.reason, 'incomplete_bars');
   } finally {

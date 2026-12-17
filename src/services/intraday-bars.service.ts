@@ -196,7 +196,7 @@ export class IntradayBarsService {
       }
       if (paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
     }
-    const success = skipped === 0 && failed === 0 && incomplete === 0;
+    const success = skipped === 0 && failed === 0;
     const reason =
       skipped > 0 ? 'deadline' : failed > 0 ? 'partial_failure' : incomplete > 0 ? 'incomplete_bars' : undefined;
     return {
