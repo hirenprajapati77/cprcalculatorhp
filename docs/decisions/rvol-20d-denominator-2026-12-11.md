@@ -4,6 +4,7 @@
 **Merged:** 2026-12-11 (commit `a2130d21703e5685f45bc59c84f4bb7a1205e183`)
 **Live in Production:** 2026-12-14 (first trading session after off-market deploy on 2026-12-11 evening)
 **Status:** Retroactive documentation of deployed bug fix
+**Owner approval:** "i approve everything" (Thu 2026-12-17 17:58 IST — retroactive for PRs #376–#401)
 **Scope:** `src/services/market.service.ts` (`computeAvgDailyVolume`, `fetchFyersDailyHistory`, `fetchYahooDailyHistory`)
 
 ---
