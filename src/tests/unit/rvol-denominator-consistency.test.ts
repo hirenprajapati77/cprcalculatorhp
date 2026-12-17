@@ -102,6 +102,7 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
     assert.strictEqual(
       computeAvgDailyVolume(
         [
+          ...Array.from({ length: 8 }, (_, i) => ({ date: `2026-05-${String(i + 10).padStart(2, '0')}`, volume: 400_000 })),
           { date: null, volume: 9_000_000 },
           { date: '', volume: 8_000_000 },
           { date: '2026-06-06', volume: 300_000 },
