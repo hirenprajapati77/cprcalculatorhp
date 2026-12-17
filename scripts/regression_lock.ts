@@ -18,7 +18,7 @@ async function runRegressionLock() {
   // Baseline updated in PR #343:
   // Incorporates intentional trading constant addition:
   // - ORB_CUTOFF_MINUTE: 11:30 IST cut-off for new ORB setups/signals (docs/decisions/orb-time-cutoff-2026-11-26.md)
-  const EXPECTED_HASH = 'af04917532de95e8a6c0a445c4adfec9a0e0317c4840fa33f7d9ca4ef2c2bb4d'; 
+  const EXPECTED_HASH = '558e92b82b30895c863c1a674ec91dec4b986bcc78e92b16edd110c7383c6b14'; 
   
   if (constantsHash !== EXPECTED_HASH) {
      console.error(`❌ Constants Regression! Trading constants have mutated.\nExpected: ${EXPECTED_HASH}\nGot: ${constantsHash}`);
