@@ -93,14 +93,18 @@ fi
 # Flushing first destroys them (a post-close deploy on 2026-11-27 emptied that day's ORB archive), so archive first.
 # Same idempotent merge as ops/crontab.example.txt; never fails the deploy.
 echo "=== Archiving telemetry lines before flushing PM2 logs ==="
+ARCHIVE_OK=1
 ARCH_HOME="${ARCH_HOME:-/home/ubuntu}"
 for spec in "OrbEvent:orb-events" "PaceShadow:pace-shadow" "IntradaySetupShadow:intraday-setup-shadow" "TargetGateShadow:target-gate-shadow" "OvernightScoreV2Shadow:overnight-v2-shadow"; do
   tag="${spec%%:*}"
   name="${spec#*:}"
-  ( { cat "$ARCH_HOME/$name.log" 2>/dev/null; zgrep -h "\[$tag\]" "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null; } \
-      | sort -u > "$ARCH_HOME/$name.tmp" && mv "$ARCH_HOME/$name.tmp" "$ARCH_HOME/$name.log" ) \
-    && echo "  archived [$tag] -> $ARCH_HOME/$name.log ($(wc -l < "$ARCH_HOME/$name.log") lines)" \
-    || echo "  [WARN] archive of [$tag] failed; continuing"
+  if ( { cat "$ARCH_HOME/$name.log" 2>/dev/null; zgrep -h "\[$tag\]" "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null; } \
+      | sort -u > "$ARCH_HOME/$name.tmp" && mv "$ARCH_HOME/$name.tmp" "$ARCH_HOME/$name.log" ); then
+    echo "  archived [$tag] -> $ARCH_HOME/$name.log ($(wc -l < "$ARCH_HOME/$name.log") lines)"
+  else
+    echo "  [WARN] archive of [$tag] failed; continuing"
+    ARCHIVE_OK=0
+  fi
 done
 
 echo "=== Archiving raw PM2 logs before flush (14-day retention) ==="
@@ -108,18 +112,25 @@ echo "=== Archiving raw PM2 logs before flush (14-day retention) ==="
 # Run in an owner-only umask (077) subshell since raw logs can include error URLs or tokens.
 RAW_ARCH_DIR="$ARCH_HOME/pm2-raw-archive"
 RAW_TS="$(date -u +%Y%m%d-%H%M%S)"
-(
+if ! (
   umask 077
-  mkdir -p "$RAW_ARCH_DIR"
+  mkdir -p "$RAW_ARCH_DIR" || exit 1
   for stream in out error; do
     src_log="$ARCH_HOME/.pm2/logs/cpr-platform-${stream}.log"
+    dest_gz="$RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz"
     if [ -s "$src_log" ]; then
-      gzip -c "$src_log" > "$RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz" \
-        && echo "  archived raw $stream log -> $RAW_ARCH_DIR/cpr-platform-${stream}-${RAW_TS}.log.gz" \
-        || echo "  [WARN] raw $stream log archive failed; continuing"
+      if gzip -c "$src_log" > "$dest_gz" && [ -s "$dest_gz" ]; then
+        echo "  archived raw $stream log -> $dest_gz"
+      else
+        echo "  [WARN] raw $stream log archive failed; continuing"
+        exit 1
+      fi
     fi
   done
-) || echo "  [WARN] raw PM2 log archive failed; continuing"
+); then
+  echo "  [WARN] raw PM2 log archive failed; continuing"
+  ARCHIVE_OK=0
+fi
 FYERS_CNT=$(zgrep -ch 'bundleSource=fyers' "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
 YAHOO_CNT=$(zgrep -ch 'bundleSource=yahoo' "$ARCH_HOME"/.pm2/logs/cpr-platform-out*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
 R429_CNT=$(zgrep -ch 'HTTP 429' "$ARCH_HOME"/.pm2/logs/cpr-platform-error*.log* 2>/dev/null | awk '{s+=$1} END{print s+0}')
@@ -127,7 +138,11 @@ echo "  provider summary before flush: bundleSource=fyers=$FYERS_CNT bundleSourc
 find "$RAW_ARCH_DIR" -type f -name '*.log.gz' -mtime +14 -delete 2>/dev/null || true
 
 echo "=== Flushing PM2 logs to clear historical spam ==="
-pm2 flush cpr-platform
+if [ "$ARCHIVE_OK" -eq 1 ]; then
+  pm2 flush cpr-platform
+else
+  echo "  [WARN] archive failed; skipping pm2 flush to preserve logs"
+fi
 
 echo "=== PM2 status ==="
 pm2 list
