@@ -64,7 +64,7 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
     ];
     assert.strictEqual(computeAvgDailyVolume(entries, '2026-06-25'), 2_000_000);
 
-    // Fewer than 20 sessions
+    // Fewer than 10 sessions -> returns 0 (AVG_VOLUME_MIN_SESSIONS)
     assert.strictEqual(
       computeAvgDailyVolume(
         [
@@ -74,7 +74,7 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
         ],
         '2026-06-03'
       ),
-      200_000
+      0
     );
 
     // Zero-volume valid day included; null/undefined/NaN/Infinity/negative excluded
@@ -245,8 +245,8 @@ test('RVOL Denominator Consistency - 20-Session AvgVolume Parity', async (suite)
 
     const bundle = await MarketService.fetchDailyHistoryBundle('CDSL', 'NSE', todayStr);
     assert.ok(bundle);
-    // Valid completed sessions: Day 0 (0) and Day 5 (400_000) -> mean = 200_000
-    assert.strictEqual(bundle.avgVolume, 200_000);
+    // Only 2 valid completed sessions (< 10 AVG_VOLUME_MIN_SESSIONS) -> returns 0
+    assert.strictEqual(bundle.avgVolume, 0);
   });
 
   await suite.test('Downstream SignalService, BTST/STBT EntryManager and Ranking produce identical results across Fyers and Yahoo bundles', () => {
