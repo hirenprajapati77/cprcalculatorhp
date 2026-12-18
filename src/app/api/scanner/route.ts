@@ -122,7 +122,7 @@ export async function GET(request: NextRequest) {
       mode === 'ALL' &&
       !search &&
       page === 1 &&
-      limit === 25 &&
+      limit === 10 &&
       minPrice === undefined &&
       maxPrice === undefined &&
       minScore === undefined &&
