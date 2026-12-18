@@ -247,7 +247,7 @@ export function replaySymbol(symbol: string, days: SymbolDay[], daily: DailyBar[
       hi = Math.max(hi, b.h);
       lo = Math.min(lo, b.l);
       const scanMin = b.m + 5;
-      if (scanMin > cutoff || b.m >= exitBar) break;
+      if (scanMin > cutoff || (cutoff <= 915 && b.m >= exitBar)) break;
       const ltp = b.c;
 
       // Cross-age (BullishStateService): first time in the current directional state today; reset inside CPR.
