@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
           s === 'BEARISH' || s === 'SHORT' || s === 'MP_DIRECT_DOWN' || s === 'MP_REVERSAL_DOWN'
         );
         const bullish = signals.some((s) =>
-          s.includes('BULLISH') || s.includes('LONG') || s === 'MP_DIRECT_UP' || s === 'BREAKOUT'
+          s === 'BULLISH' || s === 'LONG' || s === 'MP_DIRECT_UP' || s === 'BREAKOUT'
         );
         let tag: 'LONG' | 'SHORT' | 'NEUTRAL' = 'NEUTRAL';
         if (bearish && !bullish) tag = 'SHORT';
