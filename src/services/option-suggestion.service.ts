@@ -636,7 +636,7 @@ export class OptionSuggestionService {
     // 3. Find the nearest valid expiry after today (weekly or monthly — closest date wins)
     let targetExpiryStr = '';
     if (chainRes.expiryData && chainRes.expiryData.length > 0) {
-      const todayIst = getISTDateString();
+      const todayIst = signalDate || getISTDateString();
       // M-2 fix: new Date("YYYY-MM-DD") parses as UTC midnight, not IST midnight.
       // On the IST side of midnight (00:00–05:30 UTC) this makes "today" appear to
       // be yesterday, causing today's expiry to fail the parsedDate > today check and

@@ -147,11 +147,7 @@ export function evaluateStockBtstDay(ctx: StockBtstDayContext): StockBtstDayEval
     return notTradable(elig.reason ?? 'Eligibility gate failed', { volumeRatio });
   }
 
-  const completedHistory = getCompletedHistory(stock.history ?? [], ctx.today.date);
-  const atrPct = getAtrPct(
-    completedHistory.length ? completedHistory : ctx.historyForAtr,
-    ctx.yesterday.close
-  );
+  const atrPct = getAtrPct(ctx.historyForAtr, ctx.yesterday.close);
 
   const todayCpr = calculateCPR(
     { high: ctx.yesterday.high, low: ctx.yesterday.low, close: ctx.yesterday.close },
