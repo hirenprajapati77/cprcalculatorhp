@@ -622,7 +622,7 @@ export function computeUniverseBreadth(
 
   return {
     universe,
-    totalCount: total,
+    totalCount: advances + declines + unchanged,
     advances,
     declines,
     unchanged,

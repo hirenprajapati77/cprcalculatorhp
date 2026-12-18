@@ -757,7 +757,7 @@ export class OvernightService {
             actualReturn: null,
             executed: false,
             classification: finalCls,
-            freezeTime: state === 'FROZEN' ? new Date() : null,
+            freezeTime: state === 'FROZEN' ? currentTime : null,
             rejectionReason: null,
             historyQuality: quality.historyQuality,
             liquidityQuality: quality.liquidityQuality,
