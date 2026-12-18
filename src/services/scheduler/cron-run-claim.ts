@@ -22,7 +22,7 @@ import { registerShutdownHook, isShuttingDown } from '@/lib/shutdown-orchestrato
  * (local dev without Redis, or unit tests).
  */
 
-const LOCK_TTL_SECONDS = 180;
+const LOCK_TTL_SECONDS = 540;
 /** How long a completed retainClaim stays blocked across workers. */
 const DONE_TTL_SECONDS = 24 * 60 * 60;
 

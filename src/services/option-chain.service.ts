@@ -295,7 +295,7 @@ export class OptionChainService {
 
   public static async fetchOptionQuote(optionSymbol: string): Promise<number> {
     // H-10 fix: support both NSE and BSE exchanges and weekly index option formats
-    const match = optionSymbol.match(/(?:NSE|BSE):([A-Za-z0-9_\-&]+?)(?=\d{2}[A-Z0-9])/i);
+    const match = optionSymbol.match(/(?:NSE|BSE):([A-Za-z0-9_\-&]+?)(?=\d{2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|\d{2}))/i);
     if (!match) {
       throw new Error(`Invalid option symbol format: ${optionSymbol}`);
     }

@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
           .map((s) => s.trim().toUpperCase())
           .filter(Boolean);
         const bearish = signals.some((s) =>
-          s.includes('BEARISH') || s.includes('SHORT') || s === 'MP_DIRECT_DOWN' || s === 'MP_REVERSAL_DOWN'
+          s === 'BEARISH' || s === 'SHORT' || s === 'MP_DIRECT_DOWN' || s === 'MP_REVERSAL_DOWN'
         );
         const bullish = signals.some((s) =>
           s.includes('BULLISH') || s.includes('LONG') || s === 'MP_DIRECT_UP' || s === 'BREAKOUT'
