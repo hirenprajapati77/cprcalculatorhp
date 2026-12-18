@@ -565,7 +565,7 @@ export async function GET(request: NextRequest) {
       universeCount,
       totalScanned: universeStocks.length,
       totalReturned: formattedResults.length,
-      filteredOut: Math.max(0, totalScanned - total),
+      filteredOut: Math.max(0, universeStocks.length - total),
       scannedAt,
       ...(scanPendingToday ? { scanPendingToday: true, dataDate: targetDate } : {}),
       results: formattedResults,
