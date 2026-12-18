@@ -140,7 +140,15 @@ export function evaluateCprSetupPriceStaleness(args: {
       atrPct && atrPct > 0
         ? [
             {
-              date: 'historical_atr',
+              date: 'historical_atr_0',
+              open: ltp,
+              high: ltp,
+              low: ltp,
+              close: ltp,
+              volume: 100000,
+            },
+            {
+              date: 'historical_atr_1',
               open: ltp,
               high: ltp * (1 + (atrPct / 100) / 2),
               low: ltp * (1 - (atrPct / 100) / 2),
@@ -165,9 +173,10 @@ export function evaluateCprSetupPriceStaleness(args: {
       history,
       ...(previousClose != null ? { previousClose } : {}),
     };
+    const effectiveCap = entryExtensionPct ?? atrScaledExtensionCap(atrPct);
     const ext = EntryManagerService.evaluateExtension(stock, direction, undefined, {
-      maxDayReturnPct: entryExtensionPct ?? CPR_ENTRY_EXTENSION_PCT,
-      maxDayDropPct: entryExtensionPct ?? CPR_ENTRY_EXTENSION_PCT,
+      maxDayReturnPct: effectiveCap,
+      maxDayDropPct: effectiveCap,
     });
     if (!ext.eligible) {
       return { stale: true, reason: 'EXTENDED', detail: ext.reason ?? 'EXTENDED' };

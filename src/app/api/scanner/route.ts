@@ -35,7 +35,7 @@ async function enrichWithOptionSuggestions(
       await Promise.allSettled(
         targetSymbols.map(async (r) => {
           const bias: 'BULLISH' | 'BEARISH' =
-            r.signalSummary?.includes('BEARISH') ? 'BEARISH' : 'BULLISH';
+            r.signalSummary?.split(',').includes('BEARISH') ? 'BEARISH' : 'BULLISH';
           try {
             const suggestion = await OptionSuggestionService.suggestOption(
               r.symbol, r.ltp, bias, r.entry ?? 0, r.sl ?? 0, r.target ?? 0, getISTDateString()
@@ -381,7 +381,8 @@ export async function GET(request: NextRequest) {
     for (const r of fullStats) {
       if (r.score >= 75) strongBuyCount++;
       if (r.score >= 60 && r.score < 75) breakoutReadyCount++;
-      if (r.score < 40 || (r.signalSummary?.includes('BEARISH') && r.signalSummary?.includes('WIDE'))) avoidCount++;
+      const summaryTokens = r.signalSummary?.split(',') ?? [];
+      if (r.score < 40 || (summaryTokens.includes('BEARISH') && summaryTokens.includes('WIDE'))) avoidCount++;
 
       const cleanSymbol = r.symbol.split(':')[0];
       const snap = snapshotMapEarly.get(r.symbol);
@@ -564,7 +565,7 @@ export async function GET(request: NextRequest) {
       universeCount,
       totalScanned: universeStocks.length,
       totalReturned: formattedResults.length,
-      filteredOut: universeStocks.length - formattedResults.length,
+      filteredOut: Math.max(0, universeStocks.length - total),
       scannedAt,
       ...(scanPendingToday ? { scanPendingToday: true, dataDate: targetDate } : {}),
       results: formattedResults,
