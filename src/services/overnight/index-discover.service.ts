@@ -579,7 +579,8 @@ export class IndexDiscoverService {
           prevClose > 0 ? (todayCandle.close - prevClose) / prevClose : 0;
 
         // M2 fix: Strip today's bar unconditionally so ATR never includes today's candle after 15:30 IST.
-        const atrHistory = history.filter((h) => h.date < todayCandle.date);
+        const todayStr = getISTDateString();
+        const atrHistory = history.filter((h) => h.date < todayStr);
         const atrPct = getAtrPct(atrHistory.length ? atrHistory : getCompletedHistory(history), yesterdayCandle.close);
 
         const todayCpr = calculateCPR(
