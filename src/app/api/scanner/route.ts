@@ -282,8 +282,17 @@ export async function GET(request: NextRequest) {
 
     const andConditions: Record<string, unknown>[] = [];
 
-    // Filter by Active Signal modes
-    if (mode !== 'ALL') {
+    // Filter by Active Signal modes (exact token match for BULLISH/BEARISH so RSI_BULLISH/RSI_BEARISH don't match)
+    if (mode === 'BULLISH' || mode === 'BEARISH') {
+      andConditions.push({
+        OR: [
+          { signalSummary: { equals: mode } },
+          { signalSummary: { startsWith: `${mode},` } },
+          { signalSummary: { endsWith: `,${mode}` } },
+          { signalSummary: { contains: `,${mode},` } },
+        ],
+      });
+    } else if (mode !== 'ALL') {
       andConditions.push({ signalSummary: { contains: mode } });
     }
     if (cprRelationship !== 'ALL') {
