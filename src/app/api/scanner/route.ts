@@ -117,7 +117,16 @@ export async function GET(request: NextRequest) {
     const universeFnOMap = new Map(universeStocks.map((stock) => [stock.symbol, stock.isFnO]));
     const universeLive = isUniverseLiveForScanner(universe);
 
-    const useCache = searchParams.get('useCache') === 'true';
+    const useCache =
+      searchParams.get('useCache') === 'true' &&
+      mode === 'ALL' &&
+      !search &&
+      page === 1 &&
+      cprRelationship === 'ALL' &&
+      !virginCpr &&
+      !narrowCpr &&
+      sector === 'ALL' &&
+      marketCapCategory === 'ALL';
     if (useCache) {
       const { CacheService, autoScanResultCacheKey } = await import('@/services/cache.service');
       const cached = await CacheService.get(autoScanResultCacheKey(universe, market));
