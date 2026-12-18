@@ -459,7 +459,7 @@ export class BtstService {
       rr: rrStr,
       sector: stock.sector,
       marketCap: stock.marketCap,
-      tomorrowCPRProvisional: isMarketOpen() && !isTodayCandleFinal,
+      tomorrowCPRProvisional: !asOfDate && isMarketOpen() && !isTodayCandleFinal,
       scoreBreakdown
     };
   }
