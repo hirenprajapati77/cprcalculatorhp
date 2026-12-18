@@ -578,9 +578,8 @@ export class IndexDiscoverService {
         const sessionChangePct =
           prevClose > 0 ? (todayCandle.close - prevClose) / prevClose : 0;
 
-        // M2 fix: Strip today's bar unconditionally so ATR never includes today's candle after 15:30 IST.
-        const todayStr = getISTDateString();
-        const atrHistory = history.filter((h) => h.date < todayStr);
+        // M2 fix: Strip evaluated day's bar unconditionally so ATR never includes today's candle after 15:30 IST or in replay.
+        const atrHistory = history.filter((h) => h.date < dateStr);
         const atrPct = getAtrPct(atrHistory.length ? atrHistory : getCompletedHistory(history), yesterdayCandle.close);
 
         const todayCpr = calculateCPR(
@@ -915,9 +914,8 @@ export class IndexDiscoverService {
 
         const direction: 'LONG' | 'SHORT' = bullish ? 'LONG' : 'SHORT';
 
-        // M2 fix: Strip today's bar unconditionally so ATR never includes today's candle after 15:30 IST.
-        const todayStr = getISTDateString();
-        const atrHistory = history.filter((h) => h.date < todayStr);
+        // M2 fix: Strip evaluated day's bar unconditionally so ATR never includes today's candle after 15:30 IST or in replay.
+        const atrHistory = history.filter((h) => h.date < dateStr);
         const atrPct = getAtrPct(atrHistory.length ? atrHistory : getCompletedHistory(history), previousClose);
         const cprSourceCandle = previousSessionCandle;
         const realCpr = calculateCPR(
