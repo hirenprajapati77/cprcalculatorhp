@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { evaluateBreakoutStaleness } from '../../services/alert/breakout-price-gate';
+import { evaluateCprSetupPriceStaleness } from '../../services/alert/breakout-price-gate';
 
 describe('PR #407 edge-case assertions', () => {
   it('parses digit-prefixed underlying symbols like NSE:360ONE26DEC25500CE', () => {
@@ -17,7 +17,7 @@ describe('PR #407 edge-case assertions', () => {
   it('breakout-price-gate uses 2-candle synthetic ATR and ATR-scaled cap (not static 2.5%)', () => {
     // High-ATR stock (atrPct = 4%): ATR-scaled cap is 3.5%, so +3.0% day return from prevClose
     // with LTP == entry (0% chase) should NOT be rejected as EXTENDED.
-    const res = evaluateBreakoutStaleness({
+    const res = evaluateCprSetupPriceStaleness({
       symbol: 'HIGHATR',
       direction: 'LONG',
       entry: 103,
