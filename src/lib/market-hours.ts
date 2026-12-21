@@ -488,6 +488,18 @@ export function getCompletedHistory<T extends { date: string }>(
   return history;
 }
 
+/**
+ * Returns only completed history bars strictly before `asOfDate` (`h.date < asOfDate`).
+ * Used by replay/backtest paths to prevent look-ahead bias into the evaluated day's bar.
+ */
+export function getCompletedHistoryBefore<T extends { date: string }>(
+  history: T[],
+  asOfDate: string
+): T[] {
+  if (!history.length) return history;
+  return history.filter((h) => h.date < asOfDate);
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // Step 3: Opening Range Breakout (ORB) Helpers
 // ──────────────────────────────────────────────────────────────────────────────

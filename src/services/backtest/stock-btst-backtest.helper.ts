@@ -173,8 +173,8 @@ export function evaluateStockBtstDay(ctx: StockBtstDayContext): StockBtstDayEval
     vwap: intraday.vwap,
     intradayVolume: intraday.intradayVolume,
     hasConfirmationCandles: intraday.hasIntraday,
-    rsi14: calculateRSI([...ctx.historyForAtr, ctx.today]),
-    emaCross: detectEmaCross([...ctx.historyForAtr, ctx.today]),
+    rsi14: calculateRSI(ctx.historyForAtr),
+    emaCross: detectEmaCross(ctx.historyForAtr),
   };
 
   let longSig: OvernightSig | null = null;
