@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 
   const backtestMode = env.BACKTEST_EXECUTION_MODE || 'queue';
   const isProd = env.NODE_ENV === 'production';
-  const historicalMode = env.HISTORICAL_MODE || 'mock';
+  const historicalMode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
   const hasMisconfig = isProd && historicalMode !== 'live';
   const executionMode = env.EXECUTION_MODE || 'SHADOW';
   const appVersion = env.APP_VERSION || process.env.npm_package_version || 'v1.0.0-rc.1';
