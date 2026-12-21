@@ -233,6 +233,31 @@ describe('EntryManagerService (Tier 2 coverage)', () => {
       assert.equal(res.eligible, false);
       assert.match(res.reason ?? '', /EXTENDED_DOWN/);
     });
+
+    it('replay before all history bars uses the 2% synthetic ATR, not future bars', () => {
+      // Replay date 2026-08-01 is earlier than every history bar (2026-08-05..19).
+      // Future bars have a tiny range (0.1% ATR): if they leaked into the gate, the
+      // 2.5% day return would be rejected by the 2x ATR cap (0.2%).
+      // With only synthetic ATR (2%), the 2x ATR cap is 4% and the setup stays eligible.
+      const futureOnlyHistory: MarketStockData = {
+        ...validStock,
+        ltp: 1025,
+        high: 1026,
+        low: 999,
+        previousClose: 1000,
+        history: Array.from({ length: 15 }, (_, i) => ({
+          date: `2026-08-${String(i + 5).padStart(2, '0')}`,
+          open: 1000,
+          high: 1000.5,
+          low: 999.5,
+          close: 1000,
+          volume: 500000,
+        })),
+      };
+      const res = EntryManagerService.evaluateExtension(futureOnlyHistory, 'LONG', '2026-08-01');
+      assert.equal(res.eligible, true);
+      assert.equal(res.reason, null);
+    });
   });
 
   describe('evaluateBreakoutConflict', () => {
