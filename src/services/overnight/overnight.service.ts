@@ -19,7 +19,7 @@ import { BtstRankingService } from './btst-ranking.service';
 import { StbtRankingService } from './stbt-ranking.service';
 import { GapProbabilityService } from './gap-probability.service';
 import { EntryManagerService } from './entry-manager.service';
-import { getISTTime, getISTDateString, isTodayCandleClosed, getBtstWindowState, BTST_WINDOW_MINUTES, isInClosingLiquidityWindow, getCompletedHistory } from '@/lib/market-hours';
+import { getISTTime, getISTDateString, isTodayCandleClosed, getBtstWindowState, BTST_WINDOW_MINUTES, isInClosingLiquidityWindow, getCompletedHistory, getCompletedHistoryBefore } from '@/lib/market-hours';
 import { EventCalendarService } from './event.service';
 import { parseStockIntradayMetricsFromChart } from './stock-intraday.util';
 import {
@@ -524,7 +524,9 @@ export class OvernightService {
 
         // Same completed-history ATR input as signal.service / Simple BtstService
         // (exclude in-progress today bar; ref close = last completed close).
-        const completedHistory = getCompletedHistory(history, dateOverride ? dateStr : undefined);
+        const completedHistory = dateOverride
+          ? getCompletedHistoryBefore(history, dateStr)
+          : getCompletedHistory(history);
         const atrHistory = completedHistory.length ? completedHistory : history;
         // calculateATR falls back to a flat 2% of close with fewer than 2 candles (SYNTHETIC_ATR gate).
         const isSyntheticAtr = atrHistory.length < 2;

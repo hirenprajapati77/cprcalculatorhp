@@ -10,7 +10,7 @@ import { calculateCPR, isCprVirgin } from '@/lib/cpr-engine';
 import { getAtrPct } from '@/lib/atr';
 import { compareCpr } from '@/lib/cpr-relationship';
 import { CPRResult } from '@/types/cpr.types';
-import { isMarketOpen, isTodayCandleClosed, getISTDateString, isBtstDiscoveryOpen, getCompletedHistory } from '@/lib/market-hours';
+import { isMarketOpen, isTodayCandleClosed, getISTDateString, isBtstDiscoveryOpen, getCompletedHistory, getCompletedHistoryBefore } from '@/lib/market-hours';
 import { discoverViaAdvancedEngine } from '../overnight/advanced-discover-bridge';
 
 export interface BtstScoreResult {
@@ -301,7 +301,9 @@ export class BtstService {
         : lastCandle;
     }
 
-    const completedHistory = getCompletedHistory(stock.history || [], asOfDate);
+    const completedHistory = asOfDate
+      ? getCompletedHistoryBefore(stock.history || [], asOfDate)
+      : getCompletedHistory(stock.history || []);
     const atrRefClose =
       completedHistory.length > 0
         ? completedHistory[completedHistory.length - 1].close
@@ -515,7 +517,9 @@ export class BtstService {
         : lastCandle;
     }
 
-    const completedHistory = getCompletedHistory(stock.history || [], asOfDate);
+    const completedHistory = asOfDate
+      ? getCompletedHistoryBefore(stock.history || [], asOfDate)
+      : getCompletedHistory(stock.history || []);
     const atrRefClose =
       completedHistory.length > 0
         ? completedHistory[completedHistory.length - 1].close

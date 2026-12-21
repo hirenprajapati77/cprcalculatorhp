@@ -9,6 +9,7 @@ import {
   isTodayCandleClosed,
   getISTTime,
   getCompletedHistory,
+  getCompletedHistoryBefore,
   expectedVolumeFraction,
   getOpeningRange,
   isOrbBreakout,
@@ -146,7 +147,9 @@ export class SignalService {
     }
 
     // ── ATR% ──────────────────────────────────────────────────────────────────
-    const completedHistory = getCompletedHistory(stock.history || [], normalizedAsOfDate);
+    const completedHistory = normalizedAsOfDate
+      ? getCompletedHistoryBefore(stock.history || [], normalizedAsOfDate)
+      : getCompletedHistory(stock.history || []);
     const atrRefClose = completedHistory.length
       ? completedHistory[completedHistory.length - 1].close
       : stock.close;
