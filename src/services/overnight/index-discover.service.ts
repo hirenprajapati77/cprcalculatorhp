@@ -220,7 +220,7 @@ export class IndexDiscoverService {
   private static async fetchYahoo5mChart(
     yahooSymbol: string
   ): Promise<YahooFinanceChartResponse | null> {
-    const mode = env.HISTORICAL_MODE || 'mock';
+    const mode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
     if (mode !== 'live') return null;
 
     const hit = this.yahoo5mChartMemo.get(yahooSymbol);
@@ -260,7 +260,7 @@ export class IndexDiscoverService {
     currentTime: Date,
     chartJson?: YahooFinanceChartResponse | null
   ): Promise<IndexIntradayMetrics> {
-    const mode = env.HISTORICAL_MODE || 'mock';
+    const mode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
     if (mode !== 'live') {
       // Mock mode: no live VWAP / last15m source. Score-safety will correctly
       // return null scores — expected and matches the stock mock path.
@@ -296,7 +296,7 @@ export class IndexDiscoverService {
       hasLive: false,
     };
 
-    const mode = env.HISTORICAL_MODE || 'mock';
+    const mode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
     if (mode !== 'live') {
       return empty;
     }
@@ -457,7 +457,7 @@ export class IndexDiscoverService {
    * - mock / unavailable: vixCalm null → score-safety INVALID
    */
   static async getIndiaVixState(date: Date): Promise<IndiaVixState> {
-    const mode = env.HISTORICAL_MODE || 'mock';
+    const mode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
     if (mode !== 'live') {
       return { elevated: false, vixCalm: null, latestClose: null };
     }
