@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed, Hardened & Docs — 16–21 Dec: Market Tools Guard, RVOL Min-History, Scanner/Replay/ATR Parity & HISTORICAL_MODE Normalization (PRs #401–#420)
+
+- **Market Tools Protection & Ops (`PRs #401, #405`):**
+  - **PR #401 (`683d372a`):** Added per-IP fixed-window rate limiting (`30 req/min/IP`, `429` + `Retry-After`, fail-open on Redis outage) and `60s` Redis/LRU response caching keyed on validated params across `/api/market-tools/{breadth,breakout,pattern-breakout,momentum-leaders}`, plus `TRUST_PROXY` warning and `?connection_limit=5` docs/warning.
+  - **PR #405 (`87beec83`):** Guarded `pm2 flush cpr-platform` in `ops/deploy_extract.sh` with `ARCHIVE_OK=1` so failed telemetry or raw PM2 log archives skip flushing.
+- **RVOL, Intraday Capture & Regime (`PRs #402, #403, #404, #406`):**
+  - **PR #402 (`cbbbcb71`):** Recorded retroactive owner approval (`"i approve everything"`, 2026-12-17) in `docs/decisions/rvol-20d-denominator-2026-12-11.md`.
+  - **PR #403 (`df145676`):** Moved `REGIME_VOLATILITY_HIGH_THRESHOLD_PCT = 1.2` into `src/config/trading-constants.ts` and updated the `regression_lock.ts` hash.
+  - **PR #404 (`9b747e4e`):** Treated incomplete-only `IntradayBarsService.capture()` runs as `success: true` for the scheduler while keeping `incomplete` count and `reason: 'incomplete_bars'`.
+  - **PR #406 (`4a4f731d`):** Deduplicated `computeAvgDailyVolume()` by date (last entry wins) and added `AVG_VOLUME_MIN_SESSIONS = 10` (returning `0` below 10 completed sessions).
+- **Scanner, Signal, Backtest & Replay Fixes (`PRs #407–#420`):**
+  - **PR #407 (`5d698599`):** Exact token checks for `BEARISH`/`SHORT`, removed `BullishStateService.clearState` Redis-miss early return, 2-candle synthetic ATR + ATR-scaled cap in `breakout-price-gate.ts`, `LOCK_TTL_SECONDS = 540`, and `360ONE` option-symbol regex fix.
+  - **PR #408 (`369c311b`):** Flat-price RSI series (`avgGain = 0, avgLoss = 0`) now return `50` (`RSI_NEUTRAL`) instead of `100`.
+  - **PR #409 (`2402bd9`), PR #412 (`72538fdb`), PR #414 (`7dde665a`), PR #415 (`86b93f20`):** Fixed stock BTST and `index-discover` ATR history cutoffs (`h.date < dateStr`), `15:30` replay cutoff, `filteredOut` pagination, `signalDate` expiry filter, and `useCache=true` filter/sort/limit bypass (`limit === 10`).
+  - **PR #410 (`1552faff`):** Made `BULLISH`/`BEARISH` token checks symmetric and exact in `/api/scanner` and `/api/scanner/history`.
+  - **PR #411 (`9970e12e`):** Added PR #407 edge-case unit tests (`360ONE`, 2-candle ATR gate, `LOCK_TTL_SECONDS >= 540`).
+  - **PR #416 (`369e3a13`):** Fixed `market-breadth` `totalCount`, `overnight` `freezeTime` (`currentTime`), and `btst` `tomorrowCPRProvisional` (`!asOfDate`).
+  - **PR #417 (`a76ed94d`):** Skipped writing daily cache on `bypass=true` scans in `/api/btst`.
+  - **PR #418 (`9ee51eeb`), PR #419 (`ceb22742`):** Normalized `HISTORICAL_MODE` to lowercase across services, `/api/health`, and `scripts/atr_threshold_audit.ts`.
+  - **PR #420 (`23645c6c`):** Used date-aware `exitBar = cfg.exitBarMinute ?? Math.max(915, cutoff)` in `src/lib/intraday-replay.ts`.
+
 ### Fixed, Hardened & Docs — 15–16 Dec: Market-Data Resilience, BTST Window & Regime/VPA/Friction Hardening (PRs #390–#399)
 
 - **Market-Data & Ops Resilience (`PRs #390, #391, #392, #394`):**
