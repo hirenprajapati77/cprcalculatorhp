@@ -527,7 +527,9 @@ export class OvernightService {
         const completedHistory = dateOverride
           ? getCompletedHistoryBefore(history, dateStr)
           : getCompletedHistory(history);
-        const atrHistory = completedHistory.length ? completedHistory : history;
+        const atrHistory = dateOverride
+          ? completedHistory
+          : (completedHistory.length ? completedHistory : history);
         // calculateATR falls back to a flat 2% of close with fewer than 2 candles (SYNTHETIC_ATR gate).
         const isSyntheticAtr = atrHistory.length < 2;
         const atrPct = getAtrPct(
