@@ -10,6 +10,7 @@ import {
   getISTDateString,
   getISTTime,
   getCompletedHistory,
+  getCompletedHistoryBefore,
   getOpeningRange,
   isOrbWindowOpen,
 } from '@/lib/market-hours';
@@ -140,7 +141,9 @@ export class ScannerService {
       }
     }
 
-    const completedHistory = getCompletedHistory(stock.history || [], asOfDate);
+    const completedHistory = asOfDate
+      ? getCompletedHistoryBefore(stock.history || [], asOfDate)
+      : getCompletedHistory(stock.history || []);
     const atrRefClose = completedHistory.length
       ? completedHistory[completedHistory.length - 1].close
       : stock.close;
