@@ -40,6 +40,16 @@ describe('REDIS_URL / optional URL env (P1-4)', () => {
     }
   });
 
+  it('normalizes HISTORICAL_MODE to trimmed lowercase and defaults to mock', () => {
+    const set = envSchemaForTests.safeParse({ NODE_ENV: 'test', HISTORICAL_MODE: '  LIVE ' });
+    assert.equal(set.success, true);
+    if (set.success) assert.equal(set.data.HISTORICAL_MODE, 'live');
+
+    const unset = envSchemaForTests.safeParse({ NODE_ENV: 'test' });
+    assert.equal(unset.success, true);
+    if (unset.success) assert.equal(unset.data.HISTORICAL_MODE, 'mock');
+  });
+
   it('defaults FYERS_QUOTE_CACHE_TTL_MS to 90s', () => {
     const parsed = envSchemaForTests.safeParse({
       NODE_ENV: 'test',
