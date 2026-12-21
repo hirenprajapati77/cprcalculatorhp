@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — 21 Dec: Replay/Backtest Look-Ahead Elimination & Scanner Option Bias Alignment (PRs #422–#424)
+
+- **Replay & Backtest Parity (`PRs #422, #423, #424`):**
+  - **PR #422 (`7160c6fe`):** Added `getCompletedHistoryBefore(history, asOfDate)` in `src/lib/market-hours.ts` (`date < asOfDate`), removed `ctx.today` from RSI-14 and EMA cross in `stock-btst-backtest.helper.ts`, and switched `/api/scanner` option suggestion bias to `deriveScannerDirectionForRow()`.
+  - **PR #423 (`9c841a57`):** Wired replay/backtest callers (`btst.service.ts`, `overnight.service.ts`, `scanner.service.ts`, `signal.service.ts`) to `getCompletedHistoryBefore` when an `asOfDate` / `dateOverride` is set.
+  - **PR #424 (`f5fd0122`):** Updated `EntryManagerService.evaluateExtension()` (`src/services/overnight/entry-manager.service.ts`) to use `getCompletedHistoryBefore` for replay dates (`!!asOfDate && asOfDate !== getISTDateString()`) while preserving `getCompletedHistory` for live calls.
+
 ### Fixed, Hardened & Docs — 16–21 Dec: Market Tools Guard, RVOL Min-History, Scanner/Replay/ATR Parity & HISTORICAL_MODE Normalization (PRs #401–#420)
 
 - **Market Tools Protection & Ops (`PRs #401, #405`):**
