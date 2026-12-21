@@ -125,7 +125,7 @@ export class OvernightService {
    * Live: Yahoo 5m first, Fyers 5m history as fallback when Yahoo flakes (Rule 5 needs this).
    */
   static async getIntradayData(stock: MarketStockData, currentTime: Date): Promise<OvernightIntradayMetrics> {
-    const mode = env.HISTORICAL_MODE || 'mock';
+    const mode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
 
     if (mode === 'live') {
       const symbol = stock.symbol;

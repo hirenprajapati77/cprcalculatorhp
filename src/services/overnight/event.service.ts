@@ -98,7 +98,7 @@ export class EventCalendarService {
         select: { createdAt: true }
       }));
       
-      const historicalMode = env.HISTORICAL_MODE || 'mock';
+      const historicalMode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
       const isHistoricalMode = historicalMode === 'mock' || historicalMode === 'db';
       // marketEvent has no populator yet, so freshness enforcement must be opt-in.
       const enforceFreshness = env.EVENT_CALENDAR_ENFORCE_FRESHNESS === 'true';
@@ -243,7 +243,7 @@ export class EventCalendarService {
           select: { createdAt: true }
         }));
         
-        const historicalMode = env.HISTORICAL_MODE || 'mock';
+        const historicalMode = (env.HISTORICAL_MODE || 'mock').toLowerCase();
         const isHistoricalMode = historicalMode === 'mock' || historicalMode === 'db';
         // marketEvent has no populator yet, so freshness enforcement must be opt-in.
         const enforceFreshness = env.EVENT_CALENDAR_ENFORCE_FRESHNESS === 'true';
