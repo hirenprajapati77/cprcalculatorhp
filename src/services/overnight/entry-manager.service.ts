@@ -1,5 +1,5 @@
 import { getAtrPct } from '@/lib/atr';
-import { getCompletedHistory, getISTDateString } from '@/lib/market-hours';
+import { getCompletedHistory, getCompletedHistoryBefore, getISTDateString } from '@/lib/market-hours';
 import { VOLUME_THRESHOLDS } from '@/config/trading-constants';
 import { MarketStockData } from '../market.service';
 import { resolveSessionVolume } from '@/lib/session-volume';
@@ -135,7 +135,10 @@ export class EntryManagerService {
     const maxDayReturnPct = override?.maxDayReturnPct ?? EXTENSION_LIMITS.MAX_DAY_RETURN_PCT;
     const maxDayDropPct = override?.maxDayDropPct ?? EXTENSION_LIMITS.MAX_DAY_DROP_PCT;
 
-    const completed = getCompletedHistory(stock.history || []);
+    const isReplayDate = !!asOfDate && asOfDate !== getISTDateString();
+    const completed = isReplayDate
+      ? getCompletedHistoryBefore(stock.history || [], asOfDate)
+      : getCompletedHistory(stock.history || []);
     const atrPctFrac = getAtrPct(completed.length ? completed : [{ high: stock.high, low: stock.low, close }], close);
     const atrPct = atrPctFrac * 100;
 
