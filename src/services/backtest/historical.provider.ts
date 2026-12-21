@@ -23,7 +23,7 @@ export interface HistoricalMetadata {
 
 export class HistoricalProvider {
   static getMode(): string {
-    return env.HISTORICAL_MODE || 'mock'; // mock | cached | live
+    return (env.HISTORICAL_MODE || 'mock').toLowerCase(); // mock | cached | live
   }
 
   static async getHistory(symbol: string, startDate: Date, endDate: Date): Promise<OHLC[]> {
