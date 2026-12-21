@@ -187,7 +187,7 @@ function assertValidMode(mode: string): asserts mode is AllowedMode {
 }
 
 async function main() {
-  const mode = process.env.HISTORICAL_MODE || 'mock';
+  const mode = (process.env.HISTORICAL_MODE || 'mock').toLowerCase();
   assertValidMode(mode);
 
   // Cross-check the mode this script believes it's running against the mode
