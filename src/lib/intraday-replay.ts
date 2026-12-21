@@ -203,7 +203,6 @@ export interface SymbolDay {
  */
 export function replaySymbol(symbol: string, days: SymbolDay[], daily: DailyBar[], cfg: ReplayConfig): ReplayEvent[] {
   const cost = cfg.cost ?? 0.0012;
-  const exitBar = cfg.exitBarMinute ?? 915;
   const atrStopMult = cfg.realisticAtrStop ?? 0.6;
   const dailyIdx = new Map(daily.map((d, i) => [d.date, i]));
   const events: ReplayEvent[] = [];
@@ -230,6 +229,7 @@ export function replaySymbol(symbol: string, days: SymbolDay[], daily: DailyBar[
     const cum = cumulative(bars);
     const dayClose = bars[bars.length - 1]!.c;
     const cutoff = fnoCutoffMinute(date);
+    const exitBar = cfg.exitBarMinute ?? Math.max(915, cutoff);
     let stateDir: 'LONG' | 'SHORT' | null = null;
     let stateSince = 0;
     // Alert state per direction, as BreakoutAlertState: a SENT alert sets hadBreakout (one alert per episode,
@@ -247,7 +247,7 @@ export function replaySymbol(symbol: string, days: SymbolDay[], daily: DailyBar[
       hi = Math.max(hi, b.h);
       lo = Math.min(lo, b.l);
       const scanMin = b.m + 5;
-      if (scanMin > cutoff || (cutoff <= 915 && b.m >= exitBar)) break;
+      if (scanMin > cutoff || b.m >= exitBar) break;
       const ltp = b.c;
 
       // Cross-age (BullishStateService): first time in the current directional state today; reset inside CPR.
