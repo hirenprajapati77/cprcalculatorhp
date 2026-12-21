@@ -166,7 +166,9 @@ export async function GET(request: Request) {
       ...(metrics ? { metrics } : {}),
     };
 
-    await CacheService.set(CACHE_KEY, cacheData, 86400); // 24 hour cache
+    if (!bypassQuery) {
+      await CacheService.set(CACHE_KEY, cacheData, 86400); // 24 hour cache
+    }
 
     return NextResponse.json({
       success: true,
