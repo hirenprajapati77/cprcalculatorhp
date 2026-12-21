@@ -34,7 +34,15 @@ async function enrichWithOptionSuggestions(
       const targetSymbols = results.slice(0, maxSymbols);
       await Promise.allSettled(
         targetSymbols.map(async (r) => {
-          const derivedDir = deriveScannerDirectionForRow(r);
+          const derivedDir = deriveScannerDirectionForRow({
+            symbol: r.symbol,
+            entry: r.entry ?? null,
+            sl: r.sl ?? null,
+            target: r.target ?? null,
+            tc: null,
+            bc: null,
+            signalSummary: r.signalSummary ?? null,
+          });
           if (!derivedDir) return;
           const bias: 'BULLISH' | 'BEARISH' = derivedDir === 'SHORT' ? 'BEARISH' : 'BULLISH';
           try {
