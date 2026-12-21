@@ -17,7 +17,6 @@ import {
   getISTDateString,
   getISTTime,
   BTST_CLOCK,
-  getCompletedHistory,
 } from '@/lib/market-hours';
 import { alignedYahooSeriesLength } from '@/lib/yahoo-quote';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
@@ -58,6 +57,21 @@ export const INDEX_INSTRUMENTS: IndexInstrument[] = [
   { symbol: 'BANKNIFTY', yahooSymbol: '^NSEBANK' },
   { symbol: 'SENSEX', yahooSymbol: '^BSESN' },
 ];
+
+/**
+ * Resolve the ATR input for an index scan at `asOfDate`.
+ *
+ * Drops the evaluated day's bar and any later bar, so replay and after-EOD
+ * runs never use look-ahead data. Never falls back to the unfiltered history:
+ * if no earlier bar exists, the empty array lets calculateATR use its 2%
+ * synthetic fallback.
+ */
+export function resolveIndexAtrHistory<T extends { date: string }>(
+  history: T[],
+  asOfDate: string
+): T[] {
+  return history.filter((h) => h.date < asOfDate);
+}
 
 export interface IndexSignalResult {
   symbol: string;
@@ -579,8 +593,9 @@ export class IndexDiscoverService {
           prevClose > 0 ? (todayCandle.close - prevClose) / prevClose : 0;
 
         // M2 fix: Strip evaluated day's bar unconditionally so ATR never includes today's candle after 15:30 IST or in replay.
-        const atrHistory = history.filter((h) => h.date < dateStr);
-        const atrPct = getAtrPct(atrHistory.length ? atrHistory : getCompletedHistory(history), yesterdayCandle.close);
+        // Never fall back to unfiltered history in replay: empty history uses the 2% synthetic ATR.
+        const atrHistory = resolveIndexAtrHistory(history, dateStr);
+        const atrPct = getAtrPct(atrHistory, yesterdayCandle.close);
 
         const todayCpr = calculateCPR(
           { high: yesterdayCandle.high, low: yesterdayCandle.low, close: yesterdayCandle.close },
@@ -915,8 +930,9 @@ export class IndexDiscoverService {
         const direction: 'LONG' | 'SHORT' = bullish ? 'LONG' : 'SHORT';
 
         // M2 fix: Strip evaluated day's bar unconditionally so ATR never includes today's candle after 15:30 IST or in replay.
-        const atrHistory = history.filter((h) => h.date < dateStr);
-        const atrPct = getAtrPct(atrHistory.length ? atrHistory : getCompletedHistory(history), previousClose);
+        // Never fall back to unfiltered history in replay: empty history uses the 2% synthetic ATR.
+        const atrHistory = resolveIndexAtrHistory(history, dateStr);
+        const atrPct = getAtrPct(atrHistory, previousClose);
         const cprSourceCandle = previousSessionCandle;
         const realCpr = calculateCPR(
           { high: cprSourceCandle.high, low: cprSourceCandle.low, close: cprSourceCandle.close },
