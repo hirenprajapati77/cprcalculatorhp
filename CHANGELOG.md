@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed & Hardened — 22 Dec: Fyers Per-Minute Priority Budget & Proxy Rate-Limit Coverage (PRs #430–#431)
+
+- **Fyers Rate-Limit & Proxy Hardening (`PRs #430, #431`):**
+  - **PR #430 (`331c8e1d`):** Added rolling 60s budget (`FYERS_MAX_RPM`, default `45`, clamped `10..50`) and `priority: 'essential' | 'optional'` to `src/lib/fyers-rate-limiter.ts`. Optional 15m enrichment returns `false` when the window holds `>= (RPM - 10)` calls and logs `fyers_15m_skipped` in `[ScanSummary]`; routed `intraday-bars.service.ts` through the shared limiter (`essential`); extended `OpeningRangeVolume` upgrade rule so `FYERS_5M` also beats `YAHOO`.
+  - **PR #431 (`8c4504fe`):** Routed proxy-forwarded Fyers option-chain calls (`x-target-host: api-t1.fyers.in`, proxy fallback `fetch`, and rollover `fetchFn`) in `src/services/option-chain.service.ts` through `acquireFyersRateSlot()`.
+
 ### Fixed & Hardened — 21–22 Dec: Replay ATR Fallback Guards, HISTORICAL_MODE Normalization & Fyers Rate Limiter (PRs #426–#428)
 
 - **Replay ATR Fallback Guards (`PRs #426, #427`):**
