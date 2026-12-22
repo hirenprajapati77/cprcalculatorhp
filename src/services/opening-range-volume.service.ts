@@ -39,7 +39,7 @@ function shiftDate(date: string, days: number): string {
 export class OpeningRangeVolumeService {
   private static cache: { date: string; map: Map<string, OrBaseline> } | null = null;
   private static lastFailureAt = 0;
-  private static recordedForDate: { date: string; symbols: Set<string> } | null = null;
+  private static recordedForDate: { date: string; symbols: Map<string, string> } | null = null;
 
   /** Rows for symbols whose opening 15m candle (09:15-09:30, today) carries volume. */
   static buildRows(stocks: MarketStockData[], date: string): OpeningRangeVolumeRow[] {
@@ -60,28 +60,47 @@ export class OpeningRangeVolumeService {
     return rows;
   }
 
-  /** Insert today's rows once (first write wins; later scans are skipped by the unique key). */
+  /**
+   * Insert today's rows once, and allow a FYERS row to upgrade an existing YAHOO row for the
+   * same (symbol, date). Never replace FYERS with YAHOO.
+   */
   static async record(rows: OpeningRangeVolumeRow[]): Promise<number> {
     if (rows.length === 0) return 0;
     const res = await prisma.openingRangeVolume.createMany({ data: rows, skipDuplicates: true });
-    return res.count;
+    let upgraded = 0;
+    const fyersRows = rows.filter((r) => r.source === 'FYERS');
+    if (fyersRows.length > 0) {
+      for (const r of fyersRows) {
+        const upd = await prisma.openingRangeVolume.updateMany({
+          where: { symbol: r.symbol, date: r.date, source: 'YAHOO' },
+          data: { volume: r.volume, source: 'FYERS' },
+        });
+        upgraded += upd.count;
+      }
+    }
+    return res.count + upgraded;
   }
 
   /**
    * Records once per date per process after the opening range completes. The unique key keeps it
-   * idempotent across processes/restarts; symbols missing from the first scan are added later.
+   * idempotent across processes/restarts; symbols missing from the first scan are added later,
+   * and a later FYERS row upgrades an earlier YAHOO row.
    */
   static async recordIfNeeded(stocks: MarketStockData[], date: string): Promise<void> {
     const rows = OpeningRangeVolumeService.buildRows(stocks, date);
     if (rows.length === 0) return;
     if (!OpeningRangeVolumeService.recordedForDate || OpeningRangeVolumeService.recordedForDate.date !== date) {
-      OpeningRangeVolumeService.recordedForDate = { date, symbols: new Set() };
+      OpeningRangeVolumeService.recordedForDate = { date, symbols: new Map() };
     }
     const recorded = OpeningRangeVolumeService.recordedForDate.symbols;
-    const pending = rows.filter((r) => !recorded.has(r.symbol));
+    const pending = rows.filter((r) => {
+      const prev = recorded.get(r.symbol);
+      if (!prev) return true;
+      return prev === 'YAHOO' && r.source === 'FYERS';
+    });
     if (pending.length === 0) return;
     await OpeningRangeVolumeService.record(pending);
-    for (const r of pending) recorded.add(r.symbol);
+    for (const r of pending) recorded.set(r.symbol, r.source);
   }
 
   /** Groups rows (any order) into per-symbol baselines from sessions strictly before `date`. */

@@ -315,8 +315,9 @@ export function startMarketCronScheduler(): void {
         const intervalMinutes = Math.max(1, env.CPR_SCAN_INTERVAL_MINUTES || 5);
         const timeBucket = Math.floor(istTime.totalMinutes / intervalMinutes);
         const cprScanKey = `cpr-scan:NIFTY_FNO:${dateKey}:${timeBucket}`;
-        // H-02 fix: 120s timeout for full F&O universe scan on 1GB box
-        await runClaimedJob(cprScanKey, () => runCprScanJob('NIFTY_FNO', 'NSE'), 'cpr-scan', true, 120_000);
+        // Limiter-paced Fyers calls (4 rps) make the first morning scan ~110s;
+        // 240s stays inside the 300s interval without spurious timeouts.
+        await runClaimedJob(cprScanKey, () => runCprScanJob('NIFTY_FNO', 'NSE'), 'cpr-scan', true, 240_000);
       }
 
       // btst-alert selects overnight/index tradable picks (F&O-only legs for stock
