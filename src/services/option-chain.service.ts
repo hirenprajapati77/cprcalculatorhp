@@ -208,6 +208,7 @@ export class OptionChainService {
       console.log(`[OptionChain] Attempting proxy fetch for ${cleanSym} via ${proxyUrl}...`);
       const proxySymbol = encodeURIComponent(fyersInstrument);
       // H-12 fix: add 6000ms AbortSignal timeout to proxy fetch to prevent indefinite hangs
+      await acquireFyersRateSlot();
       const res = await fetch(`${proxyUrl.replace(/\/$/, '')}/data/options-chain-v3?symbol=${proxySymbol}&strikecount=30`, {
         headers: {
           'Authorization': `${appId}:${token}`,
@@ -233,14 +234,17 @@ export class OptionChainService {
             targetExpiryStr,
             cleanSym,
             requestUrl: proxyBaseUrl,
-            fetchFn: (url) => fetch(url, {
-              headers: {
-                'Authorization': `${appId}:${token}`,
-                'X-Fyers-AppId': appId,
-                'x-target-host': 'api-t1.fyers.in'
-              },
-              signal: AbortSignal.timeout(6000)
-            })
+            fetchFn: async (url) => {
+              await acquireFyersRateSlot();
+              return fetch(url, {
+                headers: {
+                  'Authorization': `${appId}:${token}`,
+                  'X-Fyers-AppId': appId,
+                  'x-target-host': 'api-t1.fyers.in'
+                },
+                signal: AbortSignal.timeout(6000)
+              });
+            }
           });
           data = rollRes.data;
 
@@ -312,6 +316,19 @@ export class OptionChainService {
     return option.ltp;
   }
 
+  private static isFyersRequest(url: string, options?: RequestInit): boolean {
+    if (url.includes('api-t1.fyers.in')) return true;
+    const h = options?.headers;
+    if (!h) return false;
+    if (h instanceof Headers) {
+      return (h.get('x-target-host') ?? '').includes('api-t1.fyers.in');
+    }
+    if (Array.isArray(h)) {
+      return h.some(([k, v]) => k.toLowerCase() === 'x-target-host' && v.includes('api-t1.fyers.in'));
+    }
+    return Object.entries(h).some(([k, v]) => k.toLowerCase() === 'x-target-host' && String(v).includes('api-t1.fyers.in'));
+  }
+
   private static async fetchWithRetry(url: string, options?: RequestInit, retries = 2, delay = 150): Promise<Response> {
     for (let i = 0; i < retries; i++) {
       try {
@@ -319,7 +336,7 @@ export class OptionChainService {
           ...options,
           signal: AbortSignal.timeout(4000),
         };
-        if (url.includes('api-t1.fyers.in')) {
+        if (OptionChainService.isFyersRequest(url, options)) {
           await acquireFyersRateSlot();
         }
         const res = await fetch(url, combinedOptions);
@@ -337,7 +354,7 @@ export class OptionChainService {
         delay *= 2;
       }
     }
-    if (url.includes('api-t1.fyers.in')) {
+    if (OptionChainService.isFyersRequest(url, options)) {
       await acquireFyersRateSlot();
     }
     return await fetch(url, { ...options, signal: AbortSignal.timeout(4000) });
