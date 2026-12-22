@@ -28,13 +28,13 @@ import {
 } from '../../lib/market-hours';
 
 describe('getHolidayCalendarStatus', () => {
-  it('marks 2026 complete and 2027 partial until the official NSE circular is added', () => {
+  it('marks both 2026 and 2027 complete after the official 2027 holiday circular is added', () => {
     const status = getHolidayCalendarStatus(new Date('2026-12-21T10:00:00+05:30'));
     assert.equal(status.currentYear, '2026');
     assert.equal(status.currentYearStatus, 'complete');
     assert.equal(status.nextYear, '2027');
-    assert.equal(status.nextYearStatus, 'partial');
-    assert.ok(status.warnings.some((w) => w.includes('2027')));
+    assert.equal(status.nextYearStatus, 'complete');
+    assert.equal(status.warnings.length, 0);
   });
 
   it('marks a year with no list as missing and warns for both years', () => {

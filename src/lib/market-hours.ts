@@ -47,13 +47,21 @@ const NSE_HOLIDAYS_BY_YEAR: Record<string, string[]> = {
     '2026-12-25', // Christmas (Friday)
   ],
   '2027': [
-    '2027-01-26', // Republic Day
-    '2027-04-14', // Dr. Baba Saheb Ambedkar Jayanti
-    '2027-05-01', // Maharashtra Day
-    '2027-08-15', // Independence Day
-    '2027-10-02', // Mahatma Gandhi Jayanti
-    '2027-12-25', // Christmas
-    // Note: Full calendar will be reconciled when NSE publishes official 2027 circular (Nov/Dec 2026)
+    // Official BSE 2027 Trading Holidays (Equity & Equity Derivatives Segments) — weekday holidays only.
+    // Weekend holidays excluded: 2027-03-06 Mahashivratri (Sat), 2027-05-01 Maharashtra Day (Sat),
+    // 2027-08-15 Independence Day (Sun), 2027-09-04 Ganesh Chaturthi (Sat), 2027-10-02 Gandhi Jayanti (Sat),
+    // 2027-10-09 Dussehra (Sat), 2027-10-30 Diwali-Balipratipada (Sat), 2027-11-14 Guru Nanak Dev (Sun),
+    // 2027-12-25 Christmas (Sat).
+    '2027-01-26', // Republic Day (Tuesday)
+    '2027-03-10', // Ramzan Id (Id-Ul-Fitr) (Wednesday)
+    '2027-03-22', // Holi (Monday)
+    '2027-03-26', // Good Friday (Friday)
+    '2027-04-14', // Dr. Babasaheb Ambedkar Jayanti (Wednesday)
+    '2027-04-15', // Shri Ram Navami (Thursday)
+    '2027-04-19', // Shri Mahavir Jayanti (Monday)
+    '2027-05-17', // Bakri Id (Monday)
+    '2027-06-16', // Muharram (Wednesday)
+    '2027-10-29', // Diwali Laxmi Pujan* / Muhurat Trading (Friday)
   ],
 };
 
@@ -62,7 +70,7 @@ const NSE_HOLIDAYS_BY_YEAR: Record<string, string[]> = {
  * A year that is present in NSE_HOLIDAYS_BY_YEAR but absent here is provisional
  * or partial (for example 2027, until NSE publishes its circular).
  */
-const COMPLETE_HOLIDAY_YEARS = new Set(['2025', '2026']);
+const COMPLETE_HOLIDAY_YEARS = new Set(['2025', '2026', '2027']);
 
 /** Years already warned about, so a missing list logs once and not on every call. */
 const warnedMissingHolidayYears = new Set<string>();
