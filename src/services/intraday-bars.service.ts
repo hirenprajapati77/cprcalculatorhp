@@ -3,6 +3,7 @@ import { getISTDateString, getISTTime } from '@/lib/market-hours';
 import { getUniverseSymbolMeta } from '@/lib/scanner-session';
 import { FyersAuthService } from '@/services/fyers-auth.service';
 import { toFyersEquitySymbol } from '@/services/fyers-quotes-batch';
+import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 import type { Bar5, SymbolDay } from '@/lib/intraday-replay';
 
 /** Compact stored bar: [minuteOfDay(bar start), open, high, low, close, volume]. */
@@ -149,11 +150,13 @@ export class IntradayBarsService {
             range_to: toDate,
             cont_flag: '1',
           }).toString();
+        await acquireFyersRateSlot({ priority: 'essential' });
         let res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
         for (let attempt = 0; res.status === 429 && attempt < MAX_429_RETRIES; attempt++) {
           const waitMs = parseRetryAfterMs(res.headers.get('retry-after'), attempt);
           if (Date.now() + waitMs > deadline) break;
           await new Promise((r) => setTimeout(r, waitMs));
+          await acquireFyersRateSlot({ priority: 'essential' });
           res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
         }
         if (res.status === 429) {

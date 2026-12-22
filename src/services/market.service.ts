@@ -435,25 +435,26 @@ export class MarketService {
   /** In-process fallback cache for 09:15–09:30 opening candles (keyed by symbol + date). */
   private static fyersOpeningCandleCache = new Map<string, MarketStockData['openingCandle15m']>();
   /** Per-scan in-memory counters for [ScanSummary] observability. */
-  private static scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, startedAtMs: 0 };
+  private static scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, fyers15mSkipped: 0, startedAtMs: 0 };
 
   static resetScanMetrics(): void {
-    this.scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, startedAtMs: Date.now() };
+    this.scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, fyers15mSkipped: 0, startedAtMs: Date.now() };
   }
 
-  static getScanSummary(): { fyers_calls: number; fyers_429s: number; fyers_served: number; yahoo_fallback: number; scan_duration_ms: number } {
+  static getScanSummary(): { fyers_calls: number; fyers_429s: number; fyers_served: number; yahoo_fallback: number; fyers_15m_skipped: number; scan_duration_ms: number } {
     return {
       fyers_calls: this.scanMetrics.fyersCalls,
       fyers_429s: this.scanMetrics.fyers429s,
       fyers_served: this.scanMetrics.fyersServed,
       yahoo_fallback: this.scanMetrics.yahooFallback,
+      fyers_15m_skipped: this.scanMetrics.fyers15mSkipped,
       scan_duration_ms: this.scanMetrics.startedAtMs > 0 ? Date.now() - this.scanMetrics.startedAtMs : 0,
     };
   }
 
   static formatScanSummaryLine(): string {
     const s = this.getScanSummary();
-    return `[ScanSummary] fyers_calls=${s.fyers_calls} fyers_429s=${s.fyers_429s} fyers_served=${s.fyers_served} yahoo_fallback=${s.yahoo_fallback} scan_duration_ms=${s.scan_duration_ms}`;
+    return `[ScanSummary] fyers_calls=${s.fyers_calls} fyers_429s=${s.fyers_429s} fyers_served=${s.fyers_served} yahoo_fallback=${s.yahoo_fallback} fyers_15m_skipped=${s.fyers_15m_skipped} scan_duration_ms=${s.scan_duration_ms}`;
   }
 
   static recordScanProvider(provider: 'FYERS' | 'YAHOO'): void {
@@ -1167,10 +1168,17 @@ export class MarketService {
    * cleared). Previously the timer was cleared when headers arrived, so a stalled body left
    * `await res.json()` unbounded.
    */
-  private static async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  private static async fetchWithTimeout(
+    url: string,
+    init: RequestInit,
+    timeoutMs: number,
+    skipRateLimit = false
+  ): Promise<Response> {
     const isFyers = url.includes('api-t1.fyers.in');
-    if (isFyers) {
+    if (isFyers && !skipRateLimit) {
       await acquireFyersRateSlot();
+      this.scanMetrics.fyersCalls++;
+    } else if (isFyers && skipRateLimit) {
       this.scanMetrics.fyersCalls++;
     }
     const res = await fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
@@ -1922,6 +1930,10 @@ export class MarketService {
       }
 
       if (this.fyers15mBackoffUntilMs <= Date.now()) try {
+        const optionalGranted = await acquireFyersRateSlot({ priority: 'optional' });
+        if (!optionalGranted) {
+          this.scanMetrics.fyers15mSkipped++;
+        } else {
         const history15Url =
           `https://api-t1.fyers.in/data/history?` +
           new URLSearchParams({
@@ -1936,7 +1948,7 @@ export class MarketService {
         const res15 = await this.fetchWithTimeout(history15Url, {
           cache: 'no-store',
           headers: authHeaders,
-        }, env.FYERS_REQUEST_TIMEOUT_MS);
+        }, env.FYERS_REQUEST_TIMEOUT_MS, true);
 
         if (res15.status === 401) {
           if (this.shouldLogProviderError(`fyers-401:${fyersSymbol}`)) {
@@ -1989,6 +2001,7 @@ export class MarketService {
               `[LiveFeed] Fyers 15m HTTP failure for ${fyersSymbol} (HTTP ${res15.status}): keeping typical-price VWAP`
             );
           }
+        }
         }
       } catch (err15) {
         if (this.shouldLogProviderError(`fyers-15m:${fyersSymbol}`)) {
