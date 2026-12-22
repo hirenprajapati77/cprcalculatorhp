@@ -1866,13 +1866,12 @@ export class MarketService {
       // ── 15m history: VWAP + candle15m (parity with Yahoo fallback path) ──
       // Soft-fail: daily quotes+history already succeeded; missing 15m must not
       // discard the primary feed (ATP/typical VWAP remains).
-      // Cached until the next 15m bar boundary (+5s); opening candle cached for the day.
+      // Fetch fresh each scan (paced by fyers-rate-limiter) so forming candle15m.close
+      // and VWAP are never frozen. Cache only the completed 09:15–09:30 opening candle
+      // for the rest of the day.
       const nowFor15m = new Date();
       const ist15m = getISTTime(nowFor15m);
       const isOrClosed = ist15m.totalMinutes >= OPENING_RANGE_COMPLETE_MIN;
-      const barBucket15m = Math.floor(ist15m.totalMinutes / 15);
-      const secsToNext15m = Math.max(10, ((barBucket15m + 1) * 15 - ist15m.totalMinutes) * 60 - nowFor15m.getUTCSeconds() + 5);
-      const cacheKey15m = `fyers_15m:${cleanSymbol}:${todayStr}:${barBucket15m}`;
       const cacheKeyOr = `fyers_or15m:${cleanSymbol}:${todayStr}`;
 
       if (isOrClosed) {
@@ -1890,26 +1889,7 @@ export class MarketService {
         }
       }
 
-      let served15mFromCache = false;
-      try {
-        const cached15m = await CacheService.get<{
-          vwap: number | null;
-          candle15m: MarketStockData['candle15m'];
-          openingCandle15m: MarketStockData['openingCandle15m'];
-        }>(cacheKey15m);
-        if (cached15m) {
-          if (cached15m.vwap != null && Number.isFinite(cached15m.vwap) && cached15m.vwap > 0) {
-            vwap = cached15m.vwap;
-          }
-          if (cached15m.candle15m) candle15m = cached15m.candle15m;
-          if (isOrClosed && cached15m.openingCandle15m && !openingCandle15m) {
-            openingCandle15m = cached15m.openingCandle15m;
-          }
-          served15mFromCache = true;
-        }
-      } catch { /* ignore cache read error */ }
-
-      if (!served15mFromCache && this.fyers15mBackoffUntilMs <= Date.now()) try {
+      if (this.fyers15mBackoffUntilMs <= Date.now()) try {
         const history15Url =
           `https://api-t1.fyers.in/data/history?` +
           new URLSearchParams({
@@ -1960,15 +1940,6 @@ export class MarketService {
               this.fyersOpeningCandleCache.set(cacheKeyOr, parsed15.openingCandle15m);
               void CacheService.set(cacheKeyOr, parsed15.openingCandle15m, 24 * 60 * 60).catch(() => {});
             }
-            void CacheService.set(
-              cacheKey15m,
-              {
-                vwap: parsed15.vwap ?? null,
-                candle15m: parsed15.candle15m ?? null,
-                openingCandle15m: parsed15.openingCandle15m ?? null,
-              },
-              secsToNext15m
-            ).catch(() => {});
           } else {
             // Soft-fail: non-critical enrichment field with typical-price VWAP fallback.
             // Do not trip global circuit breakers (rate-limit / permission) from 15m.

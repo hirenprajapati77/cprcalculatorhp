@@ -4,6 +4,7 @@ import { FyersAuthService } from './fyers-auth.service';
 import { CacheService } from './cache.service';
 import { getSessionState } from '@/lib/market-hours';
 import { toFyersEquitySymbol } from './fyers-quotes-batch';
+import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 
 export interface OptionChainResult {
   optionsChain: Array<{
@@ -318,6 +319,9 @@ export class OptionChainService {
           ...options,
           signal: AbortSignal.timeout(4000),
         };
+        if (url.includes('api-t1.fyers.in')) {
+          await acquireFyersRateSlot();
+        }
         const res = await fetch(url, combinedOptions);
         if (res.status === 429) {
           console.warn(`[OptionChain] Hit 429 Rate Limit for ${url}. Retrying in ${delay}ms... (Attempt ${i + 1}/${retries})`);
@@ -332,6 +336,9 @@ export class OptionChainService {
         await new Promise(resolve => setTimeout(resolve, delay));
         delay *= 2;
       }
+    }
+    if (url.includes('api-t1.fyers.in')) {
+      await acquireFyersRateSlot();
     }
     return await fetch(url, { ...options, signal: AbortSignal.timeout(4000) });
   }
