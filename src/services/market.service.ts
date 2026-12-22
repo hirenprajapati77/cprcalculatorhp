@@ -434,6 +434,32 @@ export class MarketService {
   private static fyers15mBackoffUntilMs = 0;
   /** In-process fallback cache for 09:15–09:30 opening candles (keyed by symbol + date). */
   private static fyersOpeningCandleCache = new Map<string, MarketStockData['openingCandle15m']>();
+  /** Per-scan in-memory counters for [ScanSummary] observability. */
+  private static scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, startedAtMs: 0 };
+
+  static resetScanMetrics(): void {
+    this.scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, startedAtMs: Date.now() };
+  }
+
+  static getScanSummary(): { fyers_calls: number; fyers_429s: number; fyers_served: number; yahoo_fallback: number; scan_duration_ms: number } {
+    return {
+      fyers_calls: this.scanMetrics.fyersCalls,
+      fyers_429s: this.scanMetrics.fyers429s,
+      fyers_served: this.scanMetrics.fyersServed,
+      yahoo_fallback: this.scanMetrics.yahooFallback,
+      scan_duration_ms: this.scanMetrics.startedAtMs > 0 ? Date.now() - this.scanMetrics.startedAtMs : 0,
+    };
+  }
+
+  static formatScanSummaryLine(): string {
+    const s = this.getScanSummary();
+    return `[ScanSummary] fyers_calls=${s.fyers_calls} fyers_429s=${s.fyers_429s} fyers_served=${s.fyers_served} yahoo_fallback=${s.yahoo_fallback} scan_duration_ms=${s.scan_duration_ms}`;
+  }
+
+  static recordScanProvider(provider: 'FYERS' | 'YAHOO'): void {
+    if (provider === 'FYERS') this.scanMetrics.fyersServed++;
+    else this.scanMetrics.yahooFallback++;
+  }
   /**
    * Short-lived in-process quote seed from prefetchFyersQuotes.
    * Avoids N per-symbol quotes HTTP during scanner/overnight (Redis stays for full stock_data).
@@ -1142,10 +1168,16 @@ export class MarketService {
    * `await res.json()` unbounded.
    */
   private static async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
-    if (url.includes('api-t1.fyers.in')) {
+    const isFyers = url.includes('api-t1.fyers.in');
+    if (isFyers) {
       await acquireFyersRateSlot();
+      this.scanMetrics.fyersCalls++;
     }
-    return fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
+    const res = await fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
+    if (isFyers && res.status === 429) {
+      this.scanMetrics.fyers429s++;
+    }
+    return res;
   }
 
   /**

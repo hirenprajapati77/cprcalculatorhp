@@ -1,6 +1,7 @@
 import { ScannerController } from '@/services/scanner-controller';
 import * as breakoutPipeline from '@/services/alert/breakout-alert.pipeline';
 import { CacheService, autoScanResultCacheKey } from '@/services/cache.service';
+import { MarketService } from '@/services/market.service';
 import type { ScannerSignalResult } from '@/services/scanner.service';
 
 export type CprScanJobResult = {
@@ -24,7 +25,12 @@ export async function runCprScanJob(
   alertLabel = 'cpr-scan'
 ): Promise<CprScanJobResult> {
   try {
+    MarketService.resetScanMetrics();
     const results = await ScannerController.runFullScan(universe, market);
+    for (const r of results) {
+      MarketService.recordScanProvider(r.sessionAggregated === undefined ? 'FYERS' : 'YAHOO');
+    }
+    console.log(MarketService.formatScanSummaryLine());
     await CacheService.set(
       autoScanResultCacheKey(universe, market),
       { data: results, timestamp: new Date().toISOString() },
