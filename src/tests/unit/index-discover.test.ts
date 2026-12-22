@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { IndexDiscoverService, INDEX_INSTRUMENTS } from '../../services/overnight/index-discover.service';
+import { IndexDiscoverService, INDEX_INSTRUMENTS, resolveIndexAtrHistory } from '../../services/overnight/index-discover.service';
 import { INDEX_INTRA_SCORE } from '../../services/overnight/index-intra-ranking.service';
 import { env } from '../../config/env';
 
@@ -60,6 +60,29 @@ describe('IndexDiscoverService.getIndiaVixState', () => {
     assert.equal(state.elevated, false);
     assert.equal(state.vixCalm, null);
     assert.equal(state.latestClose, null);
+  });
+});
+
+describe('resolveIndexAtrHistory', () => {
+  const bars = [
+    { date: '2026-07-20', high: 11, low: 9, close: 10 },
+    { date: '2026-07-21', high: 12, low: 10, close: 11 },
+    { date: '2026-07-22', high: 13, low: 11, close: 12 },
+  ];
+
+  it('returns only bars strictly before the replay date', () => {
+    const result = resolveIndexAtrHistory(bars, '2026-07-22');
+    assert.deepEqual(result.map((b) => b.date), ['2026-07-20', '2026-07-21']);
+  });
+
+  it('returns an empty list when the replay date is the earliest bar — no look-ahead fallback', () => {
+    const result = resolveIndexAtrHistory(bars, '2026-07-20');
+    assert.deepEqual(result, []);
+  });
+
+  it('keeps bars before the evaluated day and drops the evaluated day itself', () => {
+    const result = resolveIndexAtrHistory(bars, '2026-07-21');
+    assert.deepEqual(result.map((b) => b.date), ['2026-07-20']);
   });
 });
 

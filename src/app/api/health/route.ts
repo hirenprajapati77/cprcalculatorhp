@@ -5,7 +5,7 @@ import { getProcessMemorySnapshot } from '@/lib/process-memory';
 import { QueueService } from '@/services/queue.service';
 import { prisma } from '@/lib/db';
 import { DatabaseCircuitBreaker } from '@/lib/circuit-breaker';
-import { getISTDateString } from '@/lib/market-hours';
+import { getISTDateString, getHolidayCalendarStatus } from '@/lib/market-hours';
 import { RegimeService } from '@/services/overnight/regime.service';
 import { hashToken, timingSafeEqual } from '@/lib/auth-token';
 import { getRuntimeBuildId } from '@/lib/build-id';
@@ -159,6 +159,7 @@ export async function GET(req: NextRequest) {
         mode: historicalMode,
         status: 'active',
       },
+      holidayCalendar: getHolidayCalendarStatus(),
     },
     { status: isHealthy ? 200 : 503 }
   );

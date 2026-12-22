@@ -82,7 +82,9 @@ const envSchema = z.object({
   SCAN_QUEUE_THRESHOLD: z.coerce.number().default(50),
   CPR_SCAN_INTERVAL_MINUTES: z.coerce.number().default(5),
   
-  HISTORICAL_MODE: z.string().optional(),
+  // Normalize once at startup so " LIVE "/"Live" still enable real Yahoo data.
+  // Callers must not repeat trim/lowercase; one missed call site caused a real bug.
+  HISTORICAL_MODE: z.string().default('mock').transform((v) => v.trim().toLowerCase()),
   BACKTEST_EXECUTION_MODE: z.string().optional(),
   /** See resolveBacktestFrictionTiers(): EXCHANGE_TURNOVER_ONLY (default) | STATUTORY_FUTURES | CONSERVATIVE */
   BACKTEST_INDEX_BTST_FRICTION_TIER: z.string().optional(),

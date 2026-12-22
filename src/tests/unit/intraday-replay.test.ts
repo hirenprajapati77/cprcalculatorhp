@@ -92,6 +92,27 @@ test('F&O cut-off follows the NSE framework date and summary statistics are cons
   assert.ok(s.medianFireTime && /^\d\d:\d\d$/.test(s.medianFireTime));
 });
 
+test('exit bar follows fnoCutoffMinute: 15:15 bar close before 2026-12-07, last bar close on or after', () => {
+  // Flat rally to 100.6 until the 15:15 bar (i=72, m=915); the last two bars rise to 100.9.
+  const price = (i: number) => (i < 12 ? 100 : i < 73 ? 100.6 : 100.9);
+  const makeDays = (date: string): { days: SymbolDay[]; daily: DailyBar[] } => {
+    const d = dailyHistory(date);
+    const prior = d.slice(-11, -1).map((x) => ({ date: x.date, bars: dayBars(() => 100, () => 10_000) }));
+    return { days: [...prior, { date, bars: dayBars(price, () => 30_000) }], daily: d };
+  };
+  const beforeSetup = makeDays('2026-11-20');
+  const afterSetup = makeDays('2026-12-07');
+  const cfg = { gate: 'TIME_OF_DAY', entry: 'REALISTIC' } as const;
+  const before = replaySymbol('TEST', beforeSetup.days, beforeSetup.daily, cfg).find((e) => !e.suppressed)!;
+  const after = replaySymbol('TEST', afterSetup.days, afterSetup.daily, cfg).find((e) => !e.suppressed)!;
+  assert.equal(before.exitReason, 'EOD');
+  assert.equal(after.exitReason, 'EOD');
+  // Before 2026-12-07: exit at the 15:15 bar close (100.6) → only the cost is lost.
+  assert.ok(Math.abs(before.netPct! - -0.12) < 1e-9, `before netPct ${before.netPct}`);
+  // From 2026-12-07: exit at the last bar close (100.9) → the extra 0.3 is captured.
+  assert.ok(Math.abs(after.netPct! - (0.3 / 100.6 - 0.0012) * 100) < 1e-9, `after netPct ${after.netPct}`);
+});
+
 test('one alert per breakout episode (hadBreakout); a new episode needs the signal to drop for 2 scans and the 1h cooldown', () => {
   const sent = replaySymbol('TEST', days, daily, { gate: 'TIME_OF_DAY', entry: 'REALISTIC' }).filter((e) => !e.suppressed);
   assert.equal(sent.length, 1, 'the breakout persists all day → exactly one sent alert');

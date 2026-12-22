@@ -58,6 +58,16 @@ const NSE_HOLIDAYS_BY_YEAR: Record<string, string[]> = {
 };
 
 /**
+ * Year holiday lists that are complete (from the official NSE circular).
+ * A year that is present in NSE_HOLIDAYS_BY_YEAR but absent here is provisional
+ * or partial (for example 2027, until NSE publishes its circular).
+ */
+const COMPLETE_HOLIDAY_YEARS = new Set(['2025', '2026']);
+
+/** Years already warned about, so a missing list logs once and not on every call. */
+const warnedMissingHolidayYears = new Set<string>();
+
+/**
  * Returns the current date string (YYYY-MM-DD) in IST.
  * Uses Intl.DateTimeFormat (en-CA locale) to match the same approach as getISTTime()
  * and avoid the midnight boundary disagreement that manual UTC+5:30 arithmetic can cause.
@@ -92,7 +102,8 @@ export function getISTTime(date: Date = new Date()) {
   
   const dateString = `${year}-${month}-${day}`;
   
-  if (!NSE_HOLIDAYS_BY_YEAR[year]) {
+  if (!NSE_HOLIDAYS_BY_YEAR[year] && !warnedMissingHolidayYears.has(year)) {
+    warnedMissingHolidayYears.add(year);
     // Every trading-day check in the app (BTST execution window, journal snapshot
     // backfill, overnight signal freeze state) silently degrades to "every day is a
     // trading day" when this fires. NSE typically publishes next year's holiday circular
@@ -115,6 +126,40 @@ export function getISTTime(date: Date = new Date()) {
     isHoliday,
     isTradingDay
   };
+}
+
+export interface HolidayCalendarStatus {
+  currentYear: string;
+  currentYearStatus: 'complete' | 'partial' | 'missing';
+  nextYear: string;
+  nextYearStatus: 'complete' | 'partial' | 'missing';
+  warnings: string[];
+}
+
+/**
+ * Reports whether the NSE holiday list is complete for the current year and the
+ * next year. Health checks use this to show missing or provisional holidays
+ * before they make trading-day checks wrong.
+ */
+export function getHolidayCalendarStatus(date: Date = new Date()): HolidayCalendarStatus {
+  const year = getISTTime(date).dateString.slice(0, 4);
+  const nextYear = String(Number(year) + 1);
+  const statusOf = (y: string): 'complete' | 'partial' | 'missing' =>
+    COMPLETE_HOLIDAY_YEARS.has(y)
+      ? 'complete'
+      : NSE_HOLIDAYS_BY_YEAR[y]?.length
+        ? 'partial'
+        : 'missing';
+  const currentYearStatus = statusOf(year);
+  const nextYearStatus = statusOf(nextYear);
+  const warnings: string[] = [];
+  if (currentYearStatus !== 'complete') {
+    warnings.push(`NSE holiday list for ${year} is ${currentYearStatus}. Trading-day checks may be wrong.`);
+  }
+  if (nextYearStatus !== 'complete') {
+    warnings.push(`NSE holiday list for ${nextYear} is ${nextYearStatus}. Update it after NSE publishes the circular.`);
+  }
+  return { currentYear: year, currentYearStatus, nextYear, nextYearStatus, warnings };
 }
 
 /** Returns true if date is an NSE trading day (not a weekend and not an NSE holiday). */
