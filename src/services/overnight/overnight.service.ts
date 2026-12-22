@@ -245,10 +245,10 @@ export class OvernightService {
           cont_flag: '1',
         }).toString();
 
+      await acquireFyersRateSlot({ priority: 'essential' });
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), env.FYERS_REQUEST_TIMEOUT_MS || 10000);
       try {
-        await acquireFyersRateSlot({ priority: 'essential' });
         const res = await fetch(historyUrl, {
           signal: controller.signal,
           cache: 'no-store',
