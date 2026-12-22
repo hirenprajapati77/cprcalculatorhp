@@ -18,6 +18,7 @@ import {
 import { parseFyers15mVwapAndCandle } from './overnight/fyers-intraday.util';
 import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.service';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
+import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 import { buildDataProvenance, type DataProvenance } from '@/lib/data-provenance';
 import {
   resolveRangeProvenance,
@@ -429,6 +430,10 @@ export class MarketService {
   private static fyersPermissionBlockedUntilMs = 0;
   /** Account-level rate-limit block (HTTP 429). Global — skip Fyers until cooldown. */
   private static fyersRateLimitedUntilMs = 0;
+  /** Isolated 15m enrichment backoff (HTTP 429). Skips 15m calls only; never sets global cooldown. */
+  private static fyers15mBackoffUntilMs = 0;
+  /** In-process fallback cache for 09:15–09:30 opening candles (keyed by symbol + date). */
+  private static fyersOpeningCandleCache = new Map<string, MarketStockData['openingCandle15m']>();
   /**
    * Short-lived in-process quote seed from prefetchFyersQuotes.
    * Avoids N per-symbol quotes HTTP during scanner/overnight (Redis stays for full stock_data).
@@ -443,6 +448,7 @@ export class MarketService {
   /** Clears the Fyers rate limit cooldown (tests / manual reset). */
   static clearFyersRateLimitCooldown(): void {
     this.fyersRateLimitedUntilMs = 0;
+    this.fyers15mBackoffUntilMs = 0;
   }
 
   /** Drop in-process quote seeds (cron memory purge / tests). */
@@ -1136,6 +1142,9 @@ export class MarketService {
    * `await res.json()` unbounded.
    */
   private static async fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+    if (url.includes('api-t1.fyers.in')) {
+      await acquireFyersRateSlot();
+    }
     return fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
   }
 
@@ -1857,7 +1866,50 @@ export class MarketService {
       // ── 15m history: VWAP + candle15m (parity with Yahoo fallback path) ──
       // Soft-fail: daily quotes+history already succeeded; missing 15m must not
       // discard the primary feed (ATP/typical VWAP remains).
+      // Cached until the next 15m bar boundary (+5s); opening candle cached for the day.
+      const nowFor15m = new Date();
+      const ist15m = getISTTime(nowFor15m);
+      const isOrClosed = ist15m.totalMinutes >= OPENING_RANGE_COMPLETE_MIN;
+      const barBucket15m = Math.floor(ist15m.totalMinutes / 15);
+      const secsToNext15m = Math.max(10, ((barBucket15m + 1) * 15 - ist15m.totalMinutes) * 60 - nowFor15m.getUTCSeconds() + 5);
+      const cacheKey15m = `fyers_15m:${cleanSymbol}:${todayStr}:${barBucket15m}`;
+      const cacheKeyOr = `fyers_or15m:${cleanSymbol}:${todayStr}`;
+
+      if (isOrClosed) {
+        const memOr = this.fyersOpeningCandleCache.get(cacheKeyOr);
+        if (memOr) {
+          openingCandle15m = memOr;
+        } else {
+          try {
+            const cachedOr = await CacheService.get<MarketStockData['openingCandle15m']>(cacheKeyOr);
+            if (cachedOr) {
+              openingCandle15m = cachedOr;
+              this.fyersOpeningCandleCache.set(cacheKeyOr, cachedOr);
+            }
+          } catch { /* ignore cache read error */ }
+        }
+      }
+
+      let served15mFromCache = false;
       try {
+        const cached15m = await CacheService.get<{
+          vwap: number | null;
+          candle15m: MarketStockData['candle15m'];
+          openingCandle15m: MarketStockData['openingCandle15m'];
+        }>(cacheKey15m);
+        if (cached15m) {
+          if (cached15m.vwap != null && Number.isFinite(cached15m.vwap) && cached15m.vwap > 0) {
+            vwap = cached15m.vwap;
+          }
+          if (cached15m.candle15m) candle15m = cached15m.candle15m;
+          if (isOrClosed && cached15m.openingCandle15m && !openingCandle15m) {
+            openingCandle15m = cached15m.openingCandle15m;
+          }
+          served15mFromCache = true;
+        }
+      } catch { /* ignore cache read error */ }
+
+      if (!served15mFromCache && this.fyers15mBackoffUntilMs <= Date.now()) try {
         const history15Url =
           `https://api-t1.fyers.in/data/history?` +
           new URLSearchParams({
@@ -1880,6 +1932,14 @@ export class MarketService {
           }
           await FyersAuthService.clearToken();
           // Keep daily primary result; next calls fall to Yahoo until reconnect.
+        } else if (res15.status === 429) {
+          // Isolated 15m backoff: pauses only 15m calls for 60s. Does NOT set fyersRateLimitedUntilMs.
+          this.fyers15mBackoffUntilMs = Date.now() + 60_000;
+          if (this.shouldLogProviderError(`fyers-15m-429`)) {
+            console.warn(
+              `[LiveFeed] Fyers 15m HTTP failure for ${fyersSymbol} (HTTP 429): pausing 15m enrichment for 60s (keeping daily quote)`
+            );
+          }
         } else if (res15.ok) {
           const data15 = (await res15.json()) as {
             s?: string;
@@ -1888,17 +1948,27 @@ export class MarketService {
             candles?: Array<[number, number, number, number, number, number]>;
           };
           if (data15.s === 'ok' && Array.isArray(data15.candles) && data15.candles.length > 0) {
-            const parsed15 = parseFyers15mVwapAndCandle(data15.candles, new Date());
+            const parsed15 = parseFyers15mVwapAndCandle(data15.candles, nowFor15m);
             if (parsed15.vwap != null && Number.isFinite(parsed15.vwap) && parsed15.vwap > 0) {
               vwap = parsed15.vwap;
             }
             if (parsed15.candle15m) {
               candle15m = parsed15.candle15m;
             }
-            const isOrClosed = getISTTime(new Date()).totalMinutes >= OPENING_RANGE_COMPLETE_MIN;
             if (isOrClosed && parsed15.openingCandle15m) {
               openingCandle15m = parsed15.openingCandle15m;
+              this.fyersOpeningCandleCache.set(cacheKeyOr, parsed15.openingCandle15m);
+              void CacheService.set(cacheKeyOr, parsed15.openingCandle15m, 24 * 60 * 60).catch(() => {});
             }
+            void CacheService.set(
+              cacheKey15m,
+              {
+                vwap: parsed15.vwap ?? null,
+                candle15m: parsed15.candle15m ?? null,
+                openingCandle15m: parsed15.openingCandle15m ?? null,
+              },
+              secsToNext15m
+            ).catch(() => {});
           } else {
             // Soft-fail: non-critical enrichment field with typical-price VWAP fallback.
             // Do not trip global circuit breakers (rate-limit / permission) from 15m.
