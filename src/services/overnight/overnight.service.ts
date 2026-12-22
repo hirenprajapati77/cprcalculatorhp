@@ -15,6 +15,7 @@ import { calculateRSI } from '@/lib/rsi';
 import { detectEmaCross } from '@/lib/ema';
 import { MarketService, MarketStockData } from '../market.service';
 import { toFyersEquitySymbol } from '../fyers-quotes-batch';
+import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 import { BtstRankingService } from './btst-ranking.service';
 import { StbtRankingService } from './stbt-ranking.service';
 import { GapProbabilityService } from './gap-probability.service';
@@ -244,6 +245,7 @@ export class OvernightService {
           cont_flag: '1',
         }).toString();
 
+      await acquireFyersRateSlot({ priority: 'essential' });
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), env.FYERS_REQUEST_TIMEOUT_MS || 10000);
       try {
