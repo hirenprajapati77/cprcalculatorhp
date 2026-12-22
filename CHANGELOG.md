@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed & Hardened — 21–22 Dec: Replay ATR Fallback Guards, HISTORICAL_MODE Normalization & Fyers Rate Limiter (PRs #426–#428)
+
+- **Replay ATR Fallback Guards (`PRs #426, #427`):**
+  - **PR #426 (`3c917965`):** Prevented `OvernightService` replay (`dateOverride`) from falling back to unfiltered `history` when `completedHistory` is empty (lets `calculateATR` use the 2% synthetic ATR fallback).
+  - **PR #427 (`d5a2f7c3`):** Prevented `index-discover` replay from falling back to unfiltered history for ATR; normalized `HISTORICAL_MODE` once in `src/config/env.ts` (trimmed lowercase, default `mock`); added informational `holidayCalendar` status to `/api/health`; added exit-bar boundary and insufficient-history replay tests.
+- **Fyers Rate Limiter & 429 Hardening (`PR #428`):**
+  - **PR #428 (`4d903768`):** Added shared process-wide Fyers REST rate limiter (`src/lib/fyers-rate-limiter.ts`, default `4 req/s`, env `FYERS_MAX_RPS` clamped `1..5`) wired into `MarketService.fetchWithTimeout()` and `option-chain.service.ts`; cached completed `09:15–09:30` opening candles daily (`fyers_or15m`) while keeping 15m VWAP/candle fetches fresh each scan; isolated 15m HTTP `429` backoff (`fyers15mBackoffUntilMs`, `60s`) from the global cooldown; allowed `FYERS` rows to upgrade `YAHOO` rows in `OpeningRangeVolume`; raised `cpr-scan` timeout from `120s` to `240s`; and added `[ScanSummary]` per-scan logging.
+
 ### Fixed — 21 Dec: Replay/Backtest Look-Ahead Elimination & Scanner Option Bias Alignment (PRs #422–#424)
 
 - **Replay & Backtest Parity (`PRs #422, #423, #424`):**
