@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed & Added — 22 Dec: Overnight Fyers Fallback Limiter, 280s Cold-Scan Timeout & 2027 Holiday Calendar (PRs #433–#434)
+
+- **Overnight Fallback & Cold-Scan Hardening (`PR #433`):**
+  - **PR #433 (`eaabe695`):** Routed `OvernightService.fetchFyersIntradayMetrics()` through `acquireFyersRateSlot({ priority: 'essential' })` before starting its `10s` `AbortController` timer, and raised `cpr-scan` timeout from `240s` to `280s` (inside the `300s` interval).
+- **2027 Market Holiday Calendar (`PR #434`):**
+  - **PR #434 (`a15982a4`):** Updated `NSE_HOLIDAYS_BY_YEAR['2027']` with the 10 official weekday holidays from the BSE 2027 Equity & Equity Derivatives circular (excluding weekend holidays) and added `'2027'` to `COMPLETE_HOLIDAY_YEARS` (clears the `/api/health` 2027 warning).
+
 ### Fixed & Hardened — 22 Dec: Fyers Per-Minute Priority Budget & Proxy Rate-Limit Coverage (PRs #430–#431)
 
 - **Fyers Rate-Limit & Proxy Hardening (`PRs #430, #431`):**
