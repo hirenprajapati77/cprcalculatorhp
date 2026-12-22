@@ -9,6 +9,24 @@
 
 ---
 
+## Pass 22 — 22 Dec 2026: Replay Look-Ahead Closure & Fyers Rate-Limit Hardening (PRs #422–#431)
+
+| Gate | Result |
+|---|---|
+| `tsc --noEmit` | ✅ 0 errors |
+| Regression lock | ✅ `558e92b82b30895c863c1a674ec91dec4b986bcc78e92b16edd110c7383c6b14` verified |
+| `daily-candle-cache.test.ts` | ✅ 12/12 pass (confirms #427 finding resolved on `main`) |
+| Fyers limiter / 15m / ORV tests | ✅ 16/16 pass |
+| CI `verify` on `#430` (`331c8e1d`) | ✅ `SUCCESS` |
+| CI `verify` on `#431` (`8c4504fe`) | ✅ `SUCCESS` |
+| Execution mode | ✅ `SHADOW` unchanged |
+
+### Merged Changes Covered
+- **PRs #422–#424, #426, #427:** Eliminated replay/backtest look-ahead across signal, scanner, BTST, overnight, index-discover, and extension-gate ATR/RSI/EMA calculations; normalized `HISTORICAL_MODE` once in `src/config/env.ts`; added informational `holidayCalendar` status to `/api/health`; added boundary and insufficient-history replay tests.
+- **PRs #428, #430, #431:** Shared process-wide Fyers REST rate limiter (`FYERS_MAX_RPS=4`, `FYERS_MAX_RPM=45`) with `'essential'` / `'optional'` priority across `MarketService`, `intraday-bars.service.ts`, and direct + proxy-forwarded (`x-target-host`) calls in `option-chain.service.ts`; daily opening-candle cache (`fyers_or15m`); isolated 60s 15m 429 backoff; `FYERS`/`FYERS_5M` upgrade rule in `OpeningRangeVolume`; `cpr-scan` timeout raised to `240s`; and `[ScanSummary]` logging (`fyers_calls`, `fyers_429s`, `fyers_served`, `yahoo_fallback`, `fyers_15m_skipped`, `scan_duration_ms`).
+
+---
+
 ## Pass 21 — 13 Oct 2026: Full CI Hardening, 2025 NSE Calendar & Blocking Integration Suite
 
 | Gate | Result |
