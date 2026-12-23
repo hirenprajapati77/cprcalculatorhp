@@ -440,14 +440,17 @@ export class MarketService {
   private static fyers15mRotationServed = new Set<string>();
   private static fyers15mRotationDate = '';
   private static fyers15mGrantedThisScan = 0;
+  private static fyers15mUnservedRefusedThisScan = 0;
 
   static resetScanMetrics(): void {
     const today = getISTDateString();
-    if (this.fyers15mRotationDate !== today || this.fyers15mGrantedThisScan === 0) {
+    const cycleComplete = this.fyers15mGrantedThisScan === 0 && this.fyers15mUnservedRefusedThisScan === 0;
+    if (this.fyers15mRotationDate !== today || cycleComplete) {
       this.fyers15mRotationServed.clear();
       this.fyers15mRotationDate = today;
     }
     this.fyers15mGrantedThisScan = 0;
+    this.fyers15mUnservedRefusedThisScan = 0;
     this.scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, fyers15mSkipped: 0, startedAtMs: Date.now() };
   }
 
@@ -1946,6 +1949,9 @@ export class MarketService {
           : await acquireFyersRateSlot({ priority: 'optional' });
         if (!optionalGranted) {
           this.scanMetrics.fyers15mSkipped++;
+          if (!alreadyServedInCycle) {
+            this.fyers15mUnservedRefusedThisScan++;
+          }
         } else {
         this.fyers15mRotationServed.add(cleanSymbol);
         this.fyers15mGrantedThisScan++;
