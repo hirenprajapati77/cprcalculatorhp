@@ -436,8 +436,18 @@ export class MarketService {
   private static fyersOpeningCandleCache = new Map<string, MarketStockData['openingCandle15m']>();
   /** Per-scan in-memory counters for [ScanSummary] observability. */
   private static scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, fyers15mSkipped: 0, startedAtMs: 0 };
+  /** Tracks symbols already given an optional 15m fetch in the current rotation cycle. */
+  private static fyers15mRotationServed = new Set<string>();
+  private static fyers15mRotationDate = '';
+  private static fyers15mGrantedThisScan = 0;
 
   static resetScanMetrics(): void {
+    const today = getISTDateString();
+    if (this.fyers15mRotationDate !== today || this.fyers15mGrantedThisScan === 0) {
+      this.fyers15mRotationServed.clear();
+      this.fyers15mRotationDate = today;
+    }
+    this.fyers15mGrantedThisScan = 0;
     this.scanMetrics = { fyersCalls: 0, fyers429s: 0, fyersServed: 0, yahooFallback: 0, fyers15mSkipped: 0, startedAtMs: Date.now() };
   }
 
@@ -1930,10 +1940,15 @@ export class MarketService {
       }
 
       if (this.fyers15mBackoffUntilMs <= Date.now()) try {
-        const optionalGranted = await acquireFyersRateSlot({ priority: 'optional' });
+        const alreadyServedInCycle = this.fyers15mRotationServed.has(cleanSymbol);
+        const optionalGranted = alreadyServedInCycle
+          ? false
+          : await acquireFyersRateSlot({ priority: 'optional' });
         if (!optionalGranted) {
           this.scanMetrics.fyers15mSkipped++;
         } else {
+        this.fyers15mRotationServed.add(cleanSymbol);
+        this.fyers15mGrantedThisScan++;
         const history15Url =
           `https://api-t1.fyers.in/data/history?` +
           new URLSearchParams({
