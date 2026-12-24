@@ -17,6 +17,7 @@ import {
   getISTDateString,
   getISTTime,
   BTST_CLOCK,
+  isWeekendGapDay,
 } from '@/lib/market-hours';
 import { alignedYahooSeriesLength } from '@/lib/yahoo-quote';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
@@ -514,6 +515,7 @@ export class IndexDiscoverService {
     const istDayOfWeek = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' })
       .format(currentTime);
     const isFriday = istDayOfWeek === 'Fri';
+    const isGapDay = isWeekendGapDay(dateStr);
     // Stable per-day signalTime so OvernightSignal upserts update one row
     // per index/day instead of inserting a new row on every refresh minute.
     const timeStr = BTST_CLOCK.discoveryStart;
@@ -609,15 +611,18 @@ export class IndexDiscoverService {
         // BTST LONG
         // Friday gate: Friday holds carry 60+ hours of weekend gap risk vs 18 hours on weekdays.
         // Skip LONG/BTST direction and only allow SHORT/STBT.
-        if (isFriday) {
-          console.log('[IndexDiscover] Friday gate active — BTST LONG suppressed for weekend gap risk');
+        if (isGapDay) {
+          const gateMsg = isFriday
+            ? 'Friday gate active — BTST LONG suppressed for weekend gap risk'
+            : 'Weekend/holiday gap gate active — BTST LONG suppressed';
+          console.log(`[IndexDiscover] ${gateMsg}`);
           results.push(
             this.ignoreResult(
               instrument.symbol,
               dateStr,
               timeStr,
               'LONG',
-              ['Friday gate active — BTST LONG suppressed for weekend gap risk'],
+              [gateMsg],
               longRegime
             )
           );

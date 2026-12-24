@@ -25,6 +25,7 @@ import {
   getOpeningRange,
   isOrbBreakout,
   getHolidayCalendarStatus,
+  isWeekendGapDay,
 } from '../../lib/market-hours';
 
 describe('getHolidayCalendarStatus', () => {
@@ -44,6 +45,20 @@ describe('getHolidayCalendarStatus', () => {
     assert.equal(status.nextYear, '2029');
     assert.equal(status.nextYearStatus, 'missing');
     assert.equal(status.warnings.length, 2);
+  });
+});
+
+describe('isWeekendGapDay', () => {
+  it('returns true for a normal Friday and for Thu 2026-12-24 before Christmas holiday', () => {
+    assert.equal(isWeekendGapDay('2026-12-18'), true); // normal Friday
+    assert.equal(isWeekendGapDay('2026-12-24'), true); // Thu before Fri 2026-12-25 holiday
+    assert.equal(isWeekendGapDay(new Date('2026-12-24T15:10:00+05:30')), true);
+  });
+
+  it('returns false for Mon before Tue holiday, normal Wed, and holiday Friday', () => {
+    assert.equal(isWeekendGapDay('2026-10-19'), false); // Mon before Tue 2026-10-20 Dussehra (2-day gap)
+    assert.equal(isWeekendGapDay('2026-12-23'), false); // normal Wed
+    assert.equal(isWeekendGapDay('2026-12-25'), false); // Friday holiday (not a trading day)
   });
 });
 
