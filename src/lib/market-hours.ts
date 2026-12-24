@@ -232,6 +232,28 @@ export function getNextNseTradingDay(asOf: Date | string = new Date()): string {
   return getISTDateString(candidate);
 }
 
+/**
+ * Returns true when `date` is an NSE trading day AND the next trading day is at least
+ * 3 calendar days later (e.g. Fridays, or a Thursday before a Friday holiday such as
+ * Thu 2026-12-24 before Christmas). Returns false on non-trading days and for 2-day
+ * gaps such as a Monday before a Tuesday holiday.
+ */
+export function isWeekendGapDay(date: Date | string = new Date()): boolean {
+  const dateStr = typeof date === 'string' ? date : getISTDateString(date);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || !m || !d) return false;
+  const noonUtc = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  if (!isNseTradingDay(noonUtc)) return false;
+
+  const nextDateStr = getNextNseTradingDay(dateStr);
+  const [ny, nm, nd] = nextDateStr.split('-').map(Number);
+  if (!ny || !nm || !nd) return false;
+  const diffDays = Math.round(
+    (Date.UTC(ny, nm - 1, nd) - Date.UTC(y, m - 1, d)) / 86_400_000
+  );
+  return diffDays >= 3;
+}
+
 function toTotalMinutes(hour: number, minute: number): number {
   return hour * 60 + minute;
 }

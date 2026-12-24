@@ -20,7 +20,7 @@ import { BtstRankingService } from './btst-ranking.service';
 import { StbtRankingService } from './stbt-ranking.service';
 import { GapProbabilityService } from './gap-probability.service';
 import { EntryManagerService } from './entry-manager.service';
-import { getISTTime, getISTDateString, isTodayCandleClosed, getBtstWindowState, BTST_WINDOW_MINUTES, isInClosingLiquidityWindow, getCompletedHistory, getCompletedHistoryBefore } from '@/lib/market-hours';
+import { getISTTime, getISTDateString, isTodayCandleClosed, getBtstWindowState, BTST_WINDOW_MINUTES, isInClosingLiquidityWindow, getCompletedHistory, getCompletedHistoryBefore, isWeekendGapDay } from '@/lib/market-hours';
 import { EventCalendarService } from './event.service';
 import { parseStockIntradayMetricsFromChart } from './stock-intraday.util';
 import {
@@ -339,11 +339,11 @@ export class OvernightService {
     const dateStr = DATE_FORMATTER.format(currentTime); // "YYYY-MM-DD"
     const timeStr = TIME_FORMATTER.format(currentTime); // "HH:MM"
 
-    // Determine if the signal date is a Friday (day of week = 5 in IST).
-    // Friday overnight holds carry 60+ hours of weekend gap risk vs. 18 hours on weekdays.
+    // Determine if the signal date carries a weekend/holiday gap (next trading day >= 3 calendar days away).
     const istDayOfWeek = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' })
       .format(currentTime);
     const isFriday = istDayOfWeek === 'Fri';
+    const isGapDay = isWeekendGapDay(dateStr);
 
     const state = this.determineState(currentTime);
     const regime = await RegimeService.getMarketRegime(dateStr);
@@ -681,19 +681,24 @@ export class OvernightService {
         // Rule 2 — BTST/LONG hard block: Friday LONGs are blocked unconditionally
         //   to eliminate 60+ hour weekend gap-down risk (D5-2 fix).
         //   This is intentionally asymmetric with Rule 1 — see policy doc for rationale.
-        if (isFriday) {
+        if (isGapDay) {
           if (finalDir === 'SHORT' && regime.trend !== 'BEAR') {
             console.warn(
-              `[OvernightScan] FRIDAY_STBT_GATE: ${fullStock.symbol} SHORT blocked — ` +
-              `regime=${regime.trend} on Friday (weekend gap risk). Only BEAR regime permits Friday STBT.`
+              isFriday
+                ? `[OvernightScan] FRIDAY_STBT_GATE: ${fullStock.symbol} SHORT blocked — ` +
+                  `regime=${regime.trend} on Friday (weekend gap risk). Only BEAR regime permits Friday STBT.`
+                : `[OvernightScan] Weekend/holiday gap gate active — STBT SHORT suppressed: ${fullStock.symbol} ` +
+                  `regime=${regime.trend}. Only BEAR regime permits weekend/holiday gap STBT.`
             );
             metrics.droppedFridayGate++;
             continue;
           }
           if (finalDir === 'LONG') {
             console.warn(
-              `[OvernightScan] FRIDAY_BTST_GATE: ${fullStock.symbol} LONG blocked on Friday — ` +
-              `no weekend BTST positions permitted (weekend gap risk).`
+              isFriday
+                ? `[OvernightScan] FRIDAY_BTST_GATE: ${fullStock.symbol} LONG blocked on Friday — ` +
+                  `no weekend BTST positions permitted (weekend gap risk).`
+                : `[OvernightScan] Weekend/holiday gap gate active — BTST LONG suppressed: ${fullStock.symbol}.`
             );
             metrics.droppedFridayGate++;
             continue;
