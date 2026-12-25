@@ -49,6 +49,7 @@ function asOvernight(rows: FakeSignal[]): OvernightSignal[] {
     conflictConfidence: 100,
     qualityModelVersion: 1,
     qualityBucket: r.qualityBucket,
+    qualityReasons: null,
     eventRiskReason: null,
     relativeStrength: 1,
     slippageModelVersion: null,

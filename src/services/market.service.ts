@@ -18,8 +18,9 @@ import {
 import { parseFyers15mVwapAndCandle } from './overnight/fyers-intraday.util';
 import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.service';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
-import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { acquireFyersRateSlot, requireFyersRateSlot, getFyersDailyUsage } from '@/lib/fyers-rate-limiter';
 import { buildDataProvenance, type DataProvenance } from '@/lib/data-provenance';
+import { NSE_SECTOR_MAP, canonicalizeSector } from '@/services/market-tools/nse-sector-map';
 import {
   resolveRangeProvenance,
   quoteSessionFields,
@@ -424,6 +425,27 @@ const STOCK_UNIVERSE: {
   { symbol: 'WAAREEENER  ', name: 'WAAREEENER                         ', sector: 'Other                    ', marketCap: 30000 , isNifty50: false, isNifty200: false, isFnO: true  },
 ];
 
+/**
+ * 63 of the 212 F&O stocks in STOCK_UNIVERSE carry sector 'Other' (e.g. ICICIPRULI, AUBANK, GLENMARK), so the
+ * sector heatmap, sector regime and alerts show them as "Other". Resolve those from the NSE sector map
+ * (canonical platform names); keep every explicit sector as it is.
+ */
+function resolveSector(symbol: string, staticSector: string): string {
+  const current = staticSector.trim();
+  if (current && current !== 'Other') return staticSector;
+  const mapped = NSE_SECTOR_MAP[symbol.trim().toUpperCase()];
+  return mapped ? canonicalizeSector(mapped) : staticSector;
+}
+
+function withResolvedSector<T extends { symbol: string; sector: string }>(s: T): T {
+  const sector = resolveSector(s.symbol, s.sector);
+  return sector === s.sector ? s : { ...s, sector };
+}
+
+/** Status-probe cache lifetimes (see probeFyersDataApi). */
+const FYERS_PROBE_CACHE_OK_MS = 5 * 60_000;
+const FYERS_PROBE_CACHE_FAIL_MS = 60_000;
+
 export class MarketService {
   private static providerErrorLastLoggedAtMs = new Map<string, number>();
   /** Account-level Data API permission block (403). Global — not per-symbol. */
@@ -467,7 +489,13 @@ export class MarketService {
 
   static formatScanSummaryLine(): string {
     const s = this.getScanSummary();
-    return `[ScanSummary] fyers_calls=${s.fyers_calls} fyers_429s=${s.fyers_429s} fyers_served=${s.fyers_served} yahoo_fallback=${s.yahoo_fallback} fyers_15m_skipped=${s.fyers_15m_skipped} scan_duration_ms=${s.scan_duration_ms}`;
+    return `[ScanSummary] fyers_calls=${s.fyers_calls} fyers_429s=${s.fyers_429s} fyers_served=${s.fyers_served} yahoo_fallback=${s.yahoo_fallback} fyers_15m_skipped=${s.fyers_15m_skipped} scan_duration_ms=${s.scan_duration_ms} ${this.formatFyersDayUsage()}`;
+  }
+
+  /** `fyers_day=used/budget refused=n` for today's IST day (see fyers-rate-limiter daily budget). */
+  static formatFyersDayUsage(): string {
+    const u = getFyersDailyUsage();
+    return `fyers_day=${u.used}/${u.budget} fyers_day_refused=${u.refused}`;
   }
 
   static recordScanProvider(provider: 'FYERS' | 'YAHOO'): void {
@@ -482,6 +510,7 @@ export class MarketService {
 
   /** Clears the Fyers Data API permission cooldown (e.g. after re-login or successful probe). */
   static clearFyersPermissionBlock(): void {
+    this.fyersProbeCache = null;
     this.fyersPermissionBlockedUntilMs = 0;
   }
 
@@ -779,6 +808,81 @@ export class MarketService {
     }
 
     return bundle;
+  }
+
+  /**
+   * Pre-open warm-up (scheduler, 08:40–08:58 IST): fill today's daily-candle cache from Fyers so the
+   * 09:15 scan does not start on Yahoo bundles. Yahoo daily volume is unreliable for NSE names
+   * (docs/decisions/rvol-20d-denominator-2026-12-11.md: ADANIPOWER volume ~12x low on 8 Dec), which
+   * inflates RVOL at the open. Symbols already cached from Fyers are skipped, so a re-run resumes.
+   * Cost: about one Fyers call per universe symbol per day, paced by the shared limiter.
+   */
+  static async warmDailyHistoryCache(
+    symbols: string[],
+    market: 'NSE' | 'BSE' = 'NSE',
+    options: { deadlineMs?: number; todayStr?: string } = {}
+  ): Promise<{
+    success: boolean;
+    total: number;
+    warmed: number;
+    alreadyCached: number;
+    failed: number;
+    message?: string;
+  }> {
+    const todayStr = options.todayStr || getISTDateString();
+    const deadline = Date.now() + (options.deadlineMs ?? 4 * 60_000);
+    const unique = [...new Set(symbols.map((sym) => sym.split(':')[0].trim().toUpperCase()).filter(Boolean))];
+    let warmed = 0;
+    let alreadyCached = 0;
+    let failed = 0;
+    let message: string | undefined;
+
+    if (!(await FyersAuthService.getAccessToken())) {
+      return { success: false, total: unique.length, warmed, alreadyCached, failed, message: 'Fyers not connected' };
+    }
+
+    for (const sym of unique) {
+      const cacheKey = this.dailyCandlesCacheKey(sym, market, todayStr);
+      try {
+        const cached = await CacheService.get<DailyHistoryBundle>(cacheKey);
+        if (cached && cached.source !== 'yahoo' && Array.isArray(cached.history) && cached.history.length > 0) {
+          alreadyCached++;
+          continue;
+        }
+      } catch {
+        /* cache read failure: fetch anyway */
+      }
+      if (Date.now() > deadline) {
+        message = 'deadline reached';
+        break;
+      }
+      if (this.isFyersTemporarilyUnavailable()) {
+        message = 'Fyers cooling down';
+        break;
+      }
+      const usage = getFyersDailyUsage();
+      // Leave at least 60% of the day's budget for the trading session.
+      if (usage.used >= Math.floor(usage.budget * 0.4)) {
+        message = `daily budget guard (${usage.used}/${usage.budget})`;
+        break;
+      }
+      const bundle = await this.fetchFyersDailyHistory(sym, market, todayStr);
+      if (!bundle) {
+        failed++;
+        continue;
+      }
+      try {
+        await CacheService.set(cacheKey, bundle, DAILY_CANDLES_CACHE_TTL_SEC);
+        warmed++;
+      } catch {
+        failed++;
+      }
+    }
+
+    const done = alreadyCached + warmed;
+    // Retry (release the claim) while symbols are left and we stopped early; terminal otherwise.
+    const success = message === undefined || done >= unique.length;
+    return { success, total: unique.length, warmed, alreadyCached, failed, ...(message ? { message } : {}) };
   }
 
   private static async fetchFyersDailyHistory(
@@ -1189,7 +1293,9 @@ export class MarketService {
   ): Promise<Response> {
     const isFyers = url.includes('api-t1.fyers.in');
     if (isFyers && !skipRateLimit) {
-      await acquireFyersRateSlot();
+      // Throws FyersBudgetExhaustedError when today's budget is used up; every caller already
+      // treats a throw as a Fyers failure and falls back (Yahoo / cache / skip).
+      await requireFyersRateSlot();
       this.scanMetrics.fyersCalls++;
     } else if (isFyers && skipRateLimit) {
       this.scanMetrics.fyersCalls++;
@@ -1266,6 +1372,22 @@ export class MarketService {
     } catch (err) {
       console.warn('[MarketService] Failed to load dynamic F&O universe from cache:', err);
     }
+    // Redis empty/expired: fall back to the durable Postgres copy (AppSettings.fnoSymbols).
+    try {
+      const { loadFnoListFromDb } = await import('./fno-universe-check.service');
+      const fromDb = await loadFnoListFromDb();
+      if (fromDb && fromDb.length > 0) {
+        this.setDynamicFnoSymbols(fromDb);
+        try {
+          await CacheService.set('fno_universe:authoritative_symbols', fromDb, 35 * 24 * 3600);
+        } catch {
+          /* non-fatal */
+        }
+        return true;
+      }
+    } catch (err) {
+      console.warn('[MarketService] Failed to load dynamic F&O universe from Postgres:', err);
+    }
     return false;
   }
 
@@ -1277,7 +1399,7 @@ export class MarketService {
    */
   static getRawUniverse() {
     if (!this.dynamicFnoSymbols) {
-      return [...STOCK_UNIVERSE];
+      return STOCK_UNIVERSE.map(withResolvedSector);
     }
     const fnoSet = this.dynamicFnoSymbols;
     const existingSymbols = new Set<string>();
@@ -1285,7 +1407,7 @@ export class MarketService {
       const cleanSym = s.symbol.trim().toUpperCase();
       existingSymbols.add(cleanSym);
       return {
-        ...s,
+        ...withResolvedSector(s),
         isFnO: fnoSet.has(cleanSym),
       };
     });
@@ -1296,7 +1418,7 @@ export class MarketService {
         mapped.push({
           symbol: fnoSym,
           name: fnoSym,
-          sector: 'Other',
+          sector: resolveSector(fnoSym, 'Other'),
           marketCap: 0,
           isNifty50: false,
           isNifty200: false,
@@ -1377,7 +1499,7 @@ export class MarketService {
 
     // Look up metadata — works for all 200+ F&O stocks
     const staticMeta = STOCK_UNIVERSE.find(s => s.symbol.trim() === cleanSymbol);
-    const sector = (staticMeta?.sector || 'Other').trim();
+    const sector = resolveSector(cleanSymbol, staticMeta?.sector || 'Other').trim();
     const marketCap = staticMeta?.marketCap || 50000;
 
     // ── LIVE MODE: Fyers quotes+history primary, Yahoo (incl. 15m) as fallback ─
@@ -2088,6 +2210,41 @@ export class MarketService {
     if (!token) {
       return { ok: false, connected: false, message: 'Fyers not connected' };
     }
+    // TopBar polls /api/broker/fyers/status every 60s per open tab. Without a cache each poll
+    // spends a Fyers Quotes call (~1,400/day for 3 tabs over a trading day) out of the 5,000/day
+    // free-plan budget. Reuse a result for 5 min (60s if it failed) for the same token.
+    const cached = this.fyersProbeCache;
+    if (cached && cached.token === token && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+    const result = await this.probeFyersDataApiUncached(token);
+    if (result.connected) {
+      this.fyersProbeCache = {
+        token,
+        result,
+        expiresAt: Date.now() + (result.ok ? FYERS_PROBE_CACHE_OK_MS : FYERS_PROBE_CACHE_FAIL_MS),
+      };
+    } else {
+      this.fyersProbeCache = null;
+    }
+    return result;
+  }
+
+  private static fyersProbeCache: {
+    token: string;
+    result: { ok: boolean; connected: boolean; message: string };
+    expiresAt: number;
+  } | null = null;
+
+  static clearFyersProbeCache(): void {
+    this.fyersProbeCache = null;
+  }
+
+  private static async probeFyersDataApiUncached(token: string): Promise<{
+    ok: boolean;
+    connected: boolean;
+    message: string;
+  }> {
 
     let appId: string;
     try {

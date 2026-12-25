@@ -2,6 +2,7 @@ import { calculateATR } from '@/lib/atr';
 import { safeRatio } from '@/lib/math';
 import { REGIME_VOLATILITY_HIGH_THRESHOLD_PCT } from '@/config/trading-constants';
 import { NiftyHistoryService } from './nifty-history.service';
+import type { OHLC } from '../backtest/historical.provider';
 
 // Requires 6 candles to compute a 5-day return.
 export const RS_LOOKBACK = 5;
@@ -46,41 +47,15 @@ export class RegimeService {
         return this.getUnreliableRegime();
       }
 
-      const latest = history[history.length - 1];
-      
-      // Calculate 20 EMA
-      const closePrices = history.map(h => h.close);
-      const niftyReturn5d = closePrices.length > RS_LOOKBACK
-        ? safeRatio(
-            closePrices[closePrices.length - 1] - closePrices[closePrices.length - 1 - RS_LOOKBACK],
-            closePrices[closePrices.length - 1 - RS_LOOKBACK],
-            0
-          ) * 100
-        : 0;
-      const ema20 = this.calculateEMA(closePrices, 20);
-      const currentEma20 = ema20[ema20.length - 1];
-      const prevEma20 = ema20[ema20.length - 2];
-      
-      // Trend calculation
-      let trend: 'BULL' | 'BEAR' | 'CHOPPY' = 'CHOPPY';
-      let score = 50;
-
-      if (latest.close > currentEma20 && currentEma20 > prevEma20) {
-        trend = 'BULL';
-        score = 80;
-      } else if (latest.close < currentEma20 && currentEma20 < prevEma20) {
-        trend = 'BEAR';
-        score = 20;
-      }
-
-      // Volatility calculation (ATR % over 14 days)
-      // Passing slice(-15) yields 14 TR calculations, matching the old 14-day behavior
-      const atr = calculateATR(history.slice(-15), latest.close);
-      const atrPct = safeRatio(atr, latest.close, 0) * 100;
-      // Nifty typically ranges 0.5% to 1.5% daily. > 1.2% is high volatility.
-      const volatility: 'HIGH' | 'LOW' = atrPct > REGIME_VOLATILITY_HIGH_THRESHOLD_PCT ? 'HIGH' : 'LOW';
-
-      const regime: MarketRegime = { trend, volatility, score, niftyReturn5d, reliable: true };
+      const computed = this.computeRegimeFromHistory(history);
+      const { trend, volatility, atrPct } = computed;
+      const regime: MarketRegime = {
+        trend,
+        volatility,
+        score: computed.score,
+        niftyReturn5d: computed.niftyReturn5d ?? 0,
+        reliable: true,
+      };
 
       this.regimeByDate.set(date, regime);
       if (this.regimeByDate.size > this.MAX_REGIME_CACHE) {
@@ -94,6 +69,51 @@ export class RegimeService {
       console.error(`[RegimeService] Error fetching NIFTY 50 regime:`, error);
       return this.getUnreliableRegime();
     }
+  }
+
+  /**
+   * Pure regime computation from NIFTY daily history (>= 21 candles, oldest first).
+   * Shared by getMarketRegime (memoized, drives alerts) and the dashboard (/api/market-regime),
+   * which must not seed getMarketRegime's per-date memo.
+   */
+  static computeRegimeFromHistory(history: OHLC[]): MarketRegime & { atrPct: number; close: number; ema20: number } {
+    const latest = history[history.length - 1];
+    
+    // Calculate 20 EMA
+    const closePrices = history.map(h => h.close);
+    const niftyReturn5d = closePrices.length > RS_LOOKBACK
+      ? safeRatio(
+          closePrices[closePrices.length - 1] - closePrices[closePrices.length - 1 - RS_LOOKBACK],
+          closePrices[closePrices.length - 1 - RS_LOOKBACK],
+          0
+        ) * 100
+      : 0;
+    const ema20 = this.calculateEMA(closePrices, 20);
+    const currentEma20 = ema20[ema20.length - 1];
+    const prevEma20 = ema20[ema20.length - 2];
+    
+    // Trend calculation
+    let trend: 'BULL' | 'BEAR' | 'CHOPPY' = 'CHOPPY';
+    let score = 50;
+
+    if (latest.close > currentEma20 && currentEma20 > prevEma20) {
+      trend = 'BULL';
+      score = 80;
+    } else if (latest.close < currentEma20 && currentEma20 < prevEma20) {
+      trend = 'BEAR';
+      score = 20;
+    }
+
+    // Volatility calculation (ATR % over 14 days)
+    // Passing slice(-15) yields 14 TR calculations, matching the old 14-day behavior
+    const atr = calculateATR(history.slice(-15), latest.close);
+    const atrPct = safeRatio(atr, latest.close, 0) * 100;
+    // Nifty typically ranges 0.5% to 1.5% daily. > 1.2% is high volatility.
+    const volatility: 'HIGH' | 'LOW' = atrPct > REGIME_VOLATILITY_HIGH_THRESHOLD_PCT ? 'HIGH' : 'LOW';
+
+    const regime: MarketRegime = { trend, volatility, score, niftyReturn5d, reliable: true };
+
+    return { ...regime, atrPct, close: latest.close, ema20: currentEma20 };
   }
 
   /** Fail-closed placeholder — trend label is CHOPPY but reliable=false suppresses both alert sides. */

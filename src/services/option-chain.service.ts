@@ -4,7 +4,7 @@ import { FyersAuthService } from './fyers-auth.service';
 import { CacheService } from './cache.service';
 import { getSessionState } from '@/lib/market-hours';
 import { toFyersEquitySymbol } from './fyers-quotes-batch';
-import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 
 export interface OptionChainResult {
   optionsChain: Array<{
@@ -208,7 +208,7 @@ export class OptionChainService {
       console.log(`[OptionChain] Attempting proxy fetch for ${cleanSym} via ${proxyUrl}...`);
       const proxySymbol = encodeURIComponent(fyersInstrument);
       // H-12 fix: add 6000ms AbortSignal timeout to proxy fetch to prevent indefinite hangs
-      await acquireFyersRateSlot();
+      await requireFyersRateSlot();
       const res = await fetch(`${proxyUrl.replace(/\/$/, '')}/data/options-chain-v3?symbol=${proxySymbol}&strikecount=30`, {
         headers: {
           'Authorization': `${appId}:${token}`,
@@ -235,7 +235,7 @@ export class OptionChainService {
             cleanSym,
             requestUrl: proxyBaseUrl,
             fetchFn: async (url) => {
-              await acquireFyersRateSlot();
+              await requireFyersRateSlot();
               return fetch(url, {
                 headers: {
                   'Authorization': `${appId}:${token}`,
@@ -337,7 +337,7 @@ export class OptionChainService {
           signal: AbortSignal.timeout(4000),
         };
         if (OptionChainService.isFyersRequest(url, options)) {
-          await acquireFyersRateSlot();
+          await requireFyersRateSlot();
         }
         const res = await fetch(url, combinedOptions);
         if (res.status === 429) {
@@ -355,7 +355,7 @@ export class OptionChainService {
       }
     }
     if (OptionChainService.isFyersRequest(url, options)) {
-      await acquireFyersRateSlot();
+      await requireFyersRateSlot();
     }
     return await fetch(url, { ...options, signal: AbortSignal.timeout(4000) });
   }

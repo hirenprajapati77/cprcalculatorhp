@@ -7,6 +7,7 @@ import { sanitizePagination } from '@/lib/pagination';
 
 const MAX_TOP_LIMIT = 50;
 const MAX_CANDIDATE_POOL = 100;
+const HIGH_CONVICTION_MIN_SCORE = 75;
 
 export async function GET(request: NextRequest) {
   try {
@@ -45,6 +46,21 @@ export async function GET(request: NextRequest) {
     const actionable = candidatePool.filter(isActionableScannerTopResult);
     const topOpportunities = actionable.slice(0, limit);
 
+    // Dashboard "High Conviction" card: actionable setups scoring >= 75 today (not just the top-N list length).
+    const highConvictionPool = await prisma.scannerResult.findMany({
+      where: {
+        date: today,
+        symbol: symbolCondition,
+        alertSuppressedReason: null,
+        score: { gte: HIGH_CONVICTION_MIN_SCORE },
+        NOT: {
+          signalSummary: { contains: 'STALE_SETUP' },
+        },
+      },
+      take: 500,
+    });
+    const highConvictionCount = highConvictionPool.filter(isActionableScannerTopResult).length;
+
     // Query sectors matching symbols for visual metadata
     const symbols = topOpportunities.map((o: ScannerResult) => o.symbol);
     const snapshots = await prisma.marketSnapshot.findMany({
@@ -68,6 +84,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       limit,
+      highConvictionCount,
+      highConvictionMinScore: HIGH_CONVICTION_MIN_SCORE,
       results: formatted,
     }, { status: 200 });
   } catch (err) {

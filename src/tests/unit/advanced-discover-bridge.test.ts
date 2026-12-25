@@ -36,6 +36,7 @@ describe('advanced-discover-bridge (Tier 2)', () => {
         conflictConfidence: 100,
         qualityModelVersion: 1,
         qualityBucket: 'TRADEABLE',
+        qualityReasons: null,
         eventRiskReason: null,
         relativeStrength: 1,
         slippageModelVersion: null,

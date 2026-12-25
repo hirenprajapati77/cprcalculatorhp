@@ -275,6 +275,8 @@ model OvernightSignal {
   conflictConfidence   Int?
   qualityModelVersion  Int?
   qualityBucket        String?
+  /// Comma-separated rules that pushed the signal below TRADEABLE (SignalQualityService.reasons). Null = TRADEABLE or not recorded.
+  qualityReasons       String?
   eventRiskReason      String?
   relativeStrength     Float?
   slippageModelVersion Int?
@@ -403,6 +405,9 @@ model AppSettings {
   telegramToken       String   @default("")
   telegramChatId      String   @default("")
   telegramGroupChatId String   @default("")
+  /// Authoritative NSE F&O stock list (comma-separated), refreshed daily from NSE fo_mktlots.csv. Durable copy of the Redis cache.
+  fnoSymbols          String   @default("")
+  fnoSymbolsUpdatedAt DateTime?
   updatedAt           DateTime @updatedAt
 }
 
@@ -521,4 +526,29 @@ model SignalEvent {
 
   @@unique([symbol, date, signal, source])
   @@index([date])
+}
+
+// Market Tools next-day BUY triggers: one row per watchlist stock per scan date (durable; not Redis).
+model WatchTrigger {
+  id            String    @id @default(cuid())
+  scanDate      String // watchlist date (signal day), YYYY-MM-DD
+  sessionDate   String // trigger day (next NSE session)
+  symbol        String
+  module        String // MULTI_YEAR | PATTERN | MOMENTUM
+  sector        String
+  triggerPrice  Float // signal-day high
+  stopPrice     Float // signal-day low, capped at 7% below the trigger
+  riskPct       Float
+  stopCapped    Boolean   @default(false)
+  buyZoneHigh   Float
+  status        String    @default("PENDING") // PENDING | TRIGGERED | EXPIRED | NO_DATA
+  sawAboveZone  Boolean   @default(false)
+  triggeredAt   DateTime?
+  triggerLtp    Float?
+  alertSent     Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([scanDate, symbol])
+  @@index([sessionDate, status])
 }

@@ -1,15 +1,26 @@
 /**
- * Process-wide Fyers REST rate limiter (per-second spacing + per-minute sliding window).
+ * Process-wide Fyers REST rate limiter (per-second spacing + per-minute sliding window + per-day budget).
  *
- * Fyers Standard plan enforces 5 requests/second AND 50 requests/minute.
- * Defaults: `FYERS_MAX_RPS=4` (clamped 1..5), `FYERS_MAX_RPM=45` (clamped 10..50).
+ * Fyers Standard plan enforces 5 requests/second, 50 requests/minute AND 5,000 requests/day
+ * (https://fyers.in/api-docs/v3/getting-started/plans-and-limits/). Exceeding a limit returns 429;
+ * exceeding the per-minute limit more than 3 times in a day blocks the account for the rest of the day.
+ * Defaults: `FYERS_MAX_RPS=4` (clamped 1..5), `FYERS_MAX_RPM=45` (clamped 10..50),
+ * `FYERS_MAX_RPD=4600` (clamped 100..500000; raise only on a paid plan).
  *
  * Priority:
  * - `'essential'` (default): quotes, daily history, intraday-bars capture. Always waits for a slot.
  * - `'optional'`: 15m VWAP/candle enrichment. If the rolling 60s window already holds
  *   `>= (FYERS_MAX_RPM - 10)` calls, returns `false` immediately so the caller skips the call
  *   and preserves budget for essential requests.
+ *
+ * Daily budget (IST calendar day): optional calls stop at 80% of `FYERS_MAX_RPD`, essential at 92%, and
+ * `'reserved'` calls (overnight BTST/STBT discovery, NIFTY regime) may use the last 8% so a busy day never
+ * starves the 15:10 picks. `'reserved'` is paced exactly like `'essential'` per second / minute.
+ * A refused call returns `false`; callers treat it like a Fyers failure (Yahoo fallback / skip). The count is
+ * mirrored to Redis (best effort) so a PM2 restart mid-day does not reset it.
  */
+import { cache } from '@/lib/redis';
+import { getISTDateString } from '@/lib/market-hours';
 
 const DEFAULT_FYERS_MAX_RPS = 4;
 const MIN_FYERS_MAX_RPS = 1;
@@ -21,7 +32,23 @@ const MAX_FYERS_MAX_RPM = 50;
 const OPTIONAL_RESERVE_HEADROOM = 10;
 const MINUTE_WINDOW_MS = 60_000;
 
-export type FyersRatePriority = 'essential' | 'optional';
+const DEFAULT_FYERS_MAX_RPD = 4_600;
+const MIN_FYERS_MAX_RPD = 100;
+const MAX_FYERS_MAX_RPD = 500_000;
+/** Optional (15m enrichment) calls stop at this share of the daily budget. */
+const OPTIONAL_DAILY_SHARE = 0.8;
+/** Essential calls stop here; the last share is kept for 'reserved' calls (15:10 BTST/STBT discovery, NIFTY regime). */
+const ESSENTIAL_DAILY_SHARE = 0.92;
+
+/** Thrown by callers that cannot proceed without a Fyers slot (the daily budget is used up). */
+export class FyersBudgetExhaustedError extends Error {
+  constructor(message = 'Fyers daily request budget exhausted') {
+    super(message);
+    this.name = 'FyersBudgetExhaustedError';
+  }
+}
+
+export type FyersRatePriority = 'essential' | 'optional' | 'reserved';
 
 export interface AcquireFyersRateSlotOptions {
   priority?: FyersRatePriority;
@@ -43,8 +70,48 @@ export function getFyersMaxRpm(): number {
   return Math.max(MIN_FYERS_MAX_RPM, Math.min(MAX_FYERS_MAX_RPM, Math.floor(parsed)));
 }
 
+export function getFyersMaxRpd(): number {
+  const raw = process.env.FYERS_MAX_RPD;
+  if (!raw || !raw.trim()) return DEFAULT_FYERS_MAX_RPD;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return DEFAULT_FYERS_MAX_RPD;
+  return Math.max(MIN_FYERS_MAX_RPD, Math.min(MAX_FYERS_MAX_RPD, Math.floor(parsed)));
+}
+
 let nextSlotMs = 0;
 let recentCallTimestamps: number[] = [];
+
+let dayKey = '';
+let dayCount = 0;
+let dayRefused = 0;
+let hydratedDay = '';
+let persistDaily = process.env.NODE_ENV !== 'test';
+const dailyRedisKey = (day: string) => `fyers:data-calls:${day}`;
+
+function rollDay(now: number): void {
+  const d = getISTDateString(new Date(now));
+  if (d === dayKey) return;
+  dayKey = d;
+  dayCount = 0;
+  dayRefused = 0;
+  if (persistDaily && hydratedDay !== d) {
+    hydratedDay = d;
+    // Adopt a higher count recorded before a restart (best effort; never blocks a call).
+    void cache
+      .get(dailyRedisKey(d))
+      .then((v) => {
+        const n = v === null || v === undefined ? NaN : Number(v);
+        if (dayKey === d && Number.isFinite(n) && n > dayCount) dayCount = n;
+      })
+      .catch(() => undefined);
+  }
+}
+
+/** Calls granted / refused today (IST) and the daily budget — for logs and health. */
+export function getFyersDailyUsage(): { day: string; used: number; refused: number; budget: number } {
+  rollDay(Date.now());
+  return { day: dayKey, used: dayCount, refused: dayRefused, budget: getFyersMaxRpd() };
+}
 
 function pruneWindow(now: number): void {
   const cutoff = now - MINUTE_WINDOW_MS;
@@ -65,6 +132,20 @@ export async function acquireFyersRateSlot(
   const rps = getFyersMaxRps();
   const rpm = getFyersMaxRpm();
   const minIntervalMs = Math.ceil(1000 / rps);
+
+  // Daily budget: optional calls stop at 80%, essential calls at 100%.
+  rollDay(Date.now());
+  const rpd = getFyersMaxRpd();
+  const dayCap =
+    priority === 'optional'
+      ? Math.floor(rpd * OPTIONAL_DAILY_SHARE)
+      : priority === 'essential'
+        ? Math.floor(rpd * ESSENTIAL_DAILY_SHARE)
+        : rpd;
+  if (dayCount >= dayCap) {
+    dayRefused++;
+    return false;
+  }
 
   // Fast refusal for optional calls when the minute window is near capacity.
   if (priority === 'optional') {
@@ -91,6 +172,11 @@ export async function acquireFyersRateSlot(
     waitMs = scheduled - now;
   }
 
+  dayCount++;
+  if (persistDaily) {
+    void cache.incr(dailyRedisKey(dayKey), 2 * 86_400, false).catch(() => undefined);
+  }
+
   if (waitMs > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
   }
@@ -101,4 +187,23 @@ export async function acquireFyersRateSlot(
 export function __resetFyersRateLimiterForTests(): void {
   nextSlotMs = 0;
   recentCallTimestamps = [];
+  dayKey = '';
+  dayCount = 0;
+  dayRefused = 0;
+  hydratedDay = '';
+}
+
+/**
+ * Like {@link acquireFyersRateSlot} but throws {@link FyersBudgetExhaustedError} instead of returning
+ * `false`, for call sites whose existing error handling already falls back (Yahoo / null / skip).
+ */
+export async function requireFyersRateSlot(options: { priority?: FyersRatePriority } = {}): Promise<void> {
+  if (!(await acquireFyersRateSlot(options))) {
+    throw new FyersBudgetExhaustedError();
+  }
+}
+
+/** Test-only: turn the Redis mirror of the daily count on/off (off by default under NODE_ENV=test). */
+export function __setFyersDailyPersistenceForTests(on: boolean): void {
+  persistDaily = on;
 }

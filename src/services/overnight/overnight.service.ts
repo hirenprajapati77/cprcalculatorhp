@@ -15,7 +15,7 @@ import { calculateRSI } from '@/lib/rsi';
 import { detectEmaCross } from '@/lib/ema';
 import { MarketService, MarketStockData } from '../market.service';
 import { toFyersEquitySymbol } from '../fyers-quotes-batch';
-import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 import { BtstRankingService } from './btst-ranking.service';
 import { StbtRankingService } from './stbt-ranking.service';
 import { GapProbabilityService } from './gap-probability.service';
@@ -44,6 +44,7 @@ import {
 
 /** One [OvernightScoreV2Shadow] line per date + symbol + direction per process. */
 const overnightV2Logged = new Set<string>();
+const overnightQualityHoldLogged = new Set<string>();
 
 const logger = console;
 
@@ -245,7 +246,7 @@ export class OvernightService {
           cont_flag: '1',
         }).toString();
 
-      await acquireFyersRateSlot({ priority: 'essential' });
+      await requireFyersRateSlot({ priority: 'reserved' });
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), env.FYERS_REQUEST_TIMEOUT_MS || 10000);
       try {
@@ -747,6 +748,31 @@ export class OvernightService {
             relativeStrength
           );
 
+          // Why a READY pick is not TRADEABLE (no alert, no journal). Once per symbol/day/direction.
+          // grep "[OvernightQualityHold]". Diagnostic only; never changes classification.
+          if (
+            quality.qualityBucket !== 'TRADEABLE' &&
+            /READY|STRONG/.test(finalCls) &&
+            !overnightQualityHoldLogged.has(`${dateStr}:${stock.symbol}:${finalDir}`)
+          ) {
+            overnightQualityHoldLogged.add(`${dateStr}:${stock.symbol}:${finalDir}`);
+            if (overnightQualityHoldLogged.size > 5000) overnightQualityHoldLogged.clear();
+            console.info(
+              '[OvernightQualityHold] ' +
+                JSON.stringify({
+                  date: dateStr,
+                  symbol: stock.symbol,
+                  direction: finalDir,
+                  classification: finalCls,
+                  score: finalSig.score,
+                  qualityBucket: quality.qualityBucket,
+                  reasons: quality.reasons,
+                  liquidityQuality: quality.liquidityQuality,
+                  eventRisk: quality.eventRisk,
+                })
+            );
+          }
+
           if (quality.qualityBucket === 'LOW_QUALITY') {
              console.log(`[OvernightScan] ${fullStock.symbol} flagged as LOW_QUALITY (Liquidity: ${quality.liquidityQuality}, Regime: ${quality.regimeFit}).`);
           }
@@ -777,6 +803,7 @@ export class OvernightService {
             conflictConfidence: quality.conflictConfidence,
             qualityModelVersion: quality.qualityModelVersion,
             qualityBucket: quality.qualityBucket,
+            qualityReasons: quality.reasons.length > 0 ? quality.reasons.join(',') : null,
             eventRiskReason: quality.eventRiskReason,
             relativeStrength: quality.relativeStrength,
             regimeSnapshot: JSON.stringify(regime),
@@ -795,6 +822,7 @@ export class OvernightService {
                   scoreV2: overnightScoreV2(finalSig.scoreBreakdown, finalDir),
                   classificationV1: finalCls,
                   qualityBucket: quality.qualityBucket,
+                  qualityReasons: quality.reasons,
                   ltp: fullStock.ltp,
                 })
             );

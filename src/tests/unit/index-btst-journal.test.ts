@@ -37,6 +37,7 @@ function indexSignal(partial: Partial<OvernightSignal>): OvernightSignal {
     conflictConfidence: null,
     qualityModelVersion: null,
     qualityBucket: partial.qualityBucket ?? 'TRADEABLE',
+    qualityReasons: null,
     eventRiskReason: null,
     relativeStrength: null,
     slippageModelVersion: null,

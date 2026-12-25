@@ -25,6 +25,9 @@ import { EarningsPopulatorService } from '@/services/earnings-populator.service'
 import { runMarketToolsPrecomputeJob } from '@/services/market-tools/market-tools-precompute.job';
 import { MarketToolsWatchService } from '@/services/alert/market-tools-watch.service';
 import { withTimeout, TimeoutError } from '@/lib/with-timeout';
+import { MarketService } from '@/services/market.service';
+import { runDailyFnoUniverseRefresh } from '@/services/fno-universe-check.service';
+import { WatchTriggerService } from '@/services/alert/watch-trigger.service';
 
 let started = false;
 /** Prevent overlapping 60s ticks when a prior tick is still running overnight/scan work. */
@@ -67,6 +70,15 @@ export function shouldCompleteClaimedJob(result: unknown): boolean {
   if (r.sent === false) return false;
 
   return true;
+}
+
+const DAILY_HISTORY_WARMUP_START_MIN = 8 * 60 + 40;
+const DAILY_HISTORY_WARMUP_END_MIN = 8 * 60 + 58;
+
+/** 08:40–08:57 IST on trading days: pre-open daily-history warm-up window. */
+export function isDailyHistoryWarmupWindowOpen(date: Date = new Date()): boolean {
+  const { totalMinutes, isTradingDay } = getISTTime(date);
+  return isTradingDay && totalMinutes >= DAILY_HISTORY_WARMUP_START_MIN && totalMinutes < DAILY_HISTORY_WARMUP_END_MIN;
 }
 
 function isCprJournalWindowOpen(date: Date = new Date()): boolean {
@@ -267,8 +279,11 @@ function summarizeResult(result: unknown): string {
   if (typeof r.success === 'boolean') parts.push(`success=${r.success}`);
   if (typeof r.deliveryStatus === 'string') parts.push(`deliveryStatus=${r.deliveryStatus}`);
   if (typeof r.reportId === 'string') parts.push(`reportId=${r.reportId}`);
+  if (typeof r.pending === 'number') parts.push(`watch pending=${r.pending} triggered=${String(r.triggered)} expired=${String(r.expired)}`);
   if (typeof r.count === 'number') parts.push(`count=${r.count}`);
   if (typeof r.universe === 'string') parts.push(`universe=${r.universe}`);
+  if (typeof r.count === 'number') parts.push(`fno=${r.count} +${String(r.added)} -${String(r.removed)}`);
+  if (typeof r.warmed === 'number') parts.push(`warmed=${r.warmed}/${String(r.total)} cached=${String(r.alreadyCached)} failed=${String(r.failed)}`);
   if (Array.isArray(r.logged)) parts.push(`logged=${r.logged.length}`);
   if (Array.isArray(r.skipped)) parts.push(`skipped=${r.skipped.length}`);
   if (typeof r.reason === 'string') parts.push(`reason=${r.reason}`);
@@ -354,6 +369,44 @@ export function startMarketCronScheduler(): void {
           'btst-journal',
           true,
           180_000
+        );
+      }
+
+      // 09:20–15:10 IST — Market Tools next-day BUY triggers (one claim per 5-minute bucket; after 15:00 the
+      // remaining triggers expire and the day summary is sent). Respects MARKET_TOOLS_TRIGGERS.
+      if (istTime.totalMinutes >= 9 * 60 + 20 && istTime.totalMinutes <= 15 * 60 + 10) {
+        const bucket = Math.floor(istTime.totalMinutes / 5);
+        await runClaimedJob(
+          `watch-trigger:${dateKey}:${bucket}`,
+          () => WatchTriggerService.checkPendingTriggers(),
+          'watch-trigger',
+          true,
+          60_000
+        );
+      }
+
+      // 08:20–08:34 IST — refresh the NSE F&O stock list (SEBI/NSE add and remove stocks during the month).
+      // Runs before the warm-up so new stocks are warmed too. Fails soft: the last good list stays live.
+      if (istTime.totalMinutes >= 8 * 60 + 20 && istTime.totalMinutes < 8 * 60 + 35) {
+        await runClaimedJob(`fno-universe-refresh:${dateKey}`, runDailyFnoUniverseRefresh, 'fno-universe-refresh', true, 60_000);
+      }
+
+      // 08:40–08:58 IST — warm today's daily-candle cache from Fyers before the 09:15 scan, so the
+      // open does not run on Yahoo daily bundles (wrong volume → wrong RVOL). Stops at 08:58 so the
+      // 09:00 Fyers session check is never blocked; unfinished runs release the claim and resume.
+      if (isDailyHistoryWarmupWindowOpen(now)) {
+        const minutesLeft = DAILY_HISTORY_WARMUP_END_MIN - istTime.totalMinutes;
+        const deadlineMs = Math.max(30_000, Math.min(4 * 60_000, minutesLeft * 60_000));
+        await runClaimedJob(
+          `daily-history-warmup:${dateKey}`,
+          () => MarketService.warmDailyHistoryCache(
+            MarketService.getUniverse('NIFTY_FNO').map((s: { symbol: string }) => s.symbol),
+            'NSE',
+            { deadlineMs }
+          ),
+          'daily-history-warmup',
+          true,
+          deadlineMs + 30_000
         );
       }
 

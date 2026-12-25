@@ -52,9 +52,44 @@ interface SectorSummary {
   bias: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 }
 
+type MarketRegimeCard = {
+  reliable: boolean;
+  trend?: 'BULL' | 'BEAR' | 'CHOPPY';
+  volatility?: 'HIGH' | 'LOW';
+  score?: number;
+  atrPct?: number;
+  niftyClose?: number;
+  ema20?: number;
+  asOf?: string;
+  message?: string;
+};
+
+function describeRegime(regime: MarketRegimeCard | null, loading: boolean) {
+  if (loading) {
+    return { label: '—', detail: 'Loading NIFTY…', textClass: 'text-text-muted', barClass: 'bg-surface-elevated', barPct: 0 };
+  }
+  if (!regime || !regime.reliable || !regime.trend) {
+    return { label: 'Unavailable', detail: regime?.message ?? 'NIFTY data unavailable', textClass: 'text-text-muted', barClass: 'bg-surface-elevated', barPct: 0 };
+  }
+  const vs = regime.niftyClose !== undefined && regime.ema20 !== undefined
+    ? `NIFTY ${regime.niftyClose >= regime.ema20 ? 'above' : 'below'} 20 EMA`
+    : 'NIFTY vs 20 EMA';
+  const detail = `${vs} · ${regime.volatility === 'HIGH' ? 'High' : 'Low'} vol`;
+  if (regime.trend === 'BULL') {
+    return { label: 'Bullish Trend', detail, textClass: 'text-trading-bullish', barClass: 'bg-trading-bullish', barPct: regime.score ?? 80 };
+  }
+  if (regime.trend === 'BEAR') {
+    return { label: 'Bearish Trend', detail, textClass: 'text-trading-bearish', barClass: 'bg-trading-bearish', barPct: 100 - (regime.score ?? 20) };
+  }
+  return { label: 'Choppy', detail, textClass: 'text-amber-400', barClass: 'bg-amber-400', barPct: 50 };
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [topOpportunities, setTopOpportunities] = useState<ScannerTopStock[]>([]);
+  const [highConvictionCount, setHighConvictionCount] = useState<number | null>(null);
+  const [regime, setRegime] = useState<MarketRegimeCard | null>(null);
+  const [loadingRegime, setLoadingRegime] = useState(true);
   const [loadingOpportunities, setLoadingOpportunities] = useState(true);
   const [marketStatus, setMarketStatus] = useState<MarketStatusState>({
     cashSessionState: 'CLOSED',
@@ -141,6 +176,23 @@ export default function DashboardPage() {
       .catch(() => {});
   }, []);
 
+  // Live NIFTY regime (NIFTY vs 20-day EMA, same rule the BTST/STBT engine uses)
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/market-regime')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (mounted && data) setRegime(data as MarketRegimeCard);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setLoadingRegime(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   // Fetch top opportunities from scanner
   useEffect(() => {
     let mounted = true;
@@ -151,6 +203,7 @@ export default function DashboardPage() {
       .then((data) => {
         if (!mounted || !data) return;
         setTopOpportunities(data.results || []);
+        setHighConvictionCount(typeof data.highConvictionCount === 'number' ? data.highConvictionCount : null);
       })
       .catch(() => {})
       .finally(() => {
@@ -233,13 +286,20 @@ export default function DashboardPage() {
             <span>Market Regime</span>
             <Activity size={14} className="text-accent-primary" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <span className="text-xl font-bold text-trading-bullish uppercase">Bullish Trend</span>
-            <span className="text-[10px] text-text-muted">NIFTY Above Pivot</span>
-          </div>
-          <div className="w-full bg-surface-elevated h-1.5 rounded-full overflow-hidden">
-            <div className="bg-trading-bullish h-full rounded-full w-3/4" />
-          </div>
+          {(() => {
+            const view = describeRegime(regime, loadingRegime);
+            return (
+              <>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className={`text-xl font-bold uppercase ${view.textClass}`}>{view.label}</span>
+                  <span className="text-[10px] text-text-muted text-right">{view.detail}</span>
+                </div>
+                <div className="w-full bg-surface-elevated h-1.5 rounded-full overflow-hidden">
+                  <div className={`${view.barClass} h-full rounded-full`} style={{ width: `${view.barPct}%` }} />
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         {/* Card 2: Discovery Opportunities */}
@@ -250,11 +310,11 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-xl font-bold text-text-primary">
-              {loadingOpportunities ? '—' : topOpportunities.length}
+              {loadingOpportunities ? '—' : (highConvictionCount ?? '—')}
             </span>
-            <span className="text-[10px] text-emerald-400 font-semibold">&ge; 75 Confluence</span>
+            <span className="text-[10px] text-emerald-400 font-semibold">Score &ge; 75</span>
           </div>
-          <p className="text-[10px] text-text-muted">Filtered across F&amp;O and NIFTY 200 universe</p>
+          <p className="text-[10px] text-text-muted">Actionable setups from today&apos;s scans</p>
         </div>
 
         {/* Card 3: Overnight Engine Window */}
@@ -548,7 +608,7 @@ export default function DashboardPage() {
             </p>
             <div className="border-t border-border-subtle pt-3 flex items-center justify-between text-[10px] text-text-muted">
               <span>Risk/Reward Standard:</span>
-              <span className="font-bold text-text-primary">&ge; 1:2.0 Mandatory</span>
+              <span className="font-bold text-text-primary">Target: first CPR level &ge; 1:1.5</span>
             </div>
           </div>
         </div>
