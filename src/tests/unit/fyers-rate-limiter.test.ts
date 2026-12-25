@@ -4,7 +4,12 @@ import {
   acquireFyersRateSlot,
   getFyersMaxRps,
   getFyersMaxRpm,
+  getFyersMaxRpd,
+  getFyersDailyUsage,
+  requireFyersRateSlot,
+  FyersBudgetExhaustedError,
   __resetFyersRateLimiterForTests,
+  __setFyersDailyPersistenceForTests,
 } from '@/lib/fyers-rate-limiter';
 
 test('getFyersMaxRps defaults to 4 and clamps FYERS_MAX_RPS to 1..5', () => {
@@ -131,5 +136,88 @@ test('acquireFyersRateSlot refuses optional calls when minute window reaches (RP
     else process.env.FYERS_MAX_RPS = prevRps;
     if (prevRpm === undefined) delete process.env.FYERS_MAX_RPM;
     else process.env.FYERS_MAX_RPM = prevRpm;
+  }
+});
+
+test('getFyersMaxRpd defaults to 4600 and clamps FYERS_MAX_RPD to 100..500000', () => {
+  const prev = process.env.FYERS_MAX_RPD;
+  try {
+    delete process.env.FYERS_MAX_RPD;
+    assert.equal(getFyersMaxRpd(), 4600);
+    process.env.FYERS_MAX_RPD = '5';
+    assert.equal(getFyersMaxRpd(), 100);
+    process.env.FYERS_MAX_RPD = '9999999';
+    assert.equal(getFyersMaxRpd(), 500000);
+    process.env.FYERS_MAX_RPD = 'x';
+    assert.equal(getFyersMaxRpd(), 4600);
+  } finally {
+    if (prev === undefined) delete process.env.FYERS_MAX_RPD;
+    else process.env.FYERS_MAX_RPD = prev;
+  }
+});
+
+test('daily budget: optional stops at 80%, essential at 100%, requireFyersRateSlot throws', async () => {
+  const prev = { rpd: process.env.FYERS_MAX_RPD, rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
+  process.env.FYERS_MAX_RPD = '100';
+  process.env.FYERS_MAX_RPS = '5';
+  process.env.FYERS_MAX_RPM = '50';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  let fake = realNow();
+  // Advance the clock 2s per call so the per-second / per-minute windows never delay the test.
+  Date.now = () => fake;
+  try {
+    for (let i = 0; i < 80; i++) {
+      fake += 2_000;
+      assert.equal(await acquireFyersRateSlot({ priority: i % 2 ? 'optional' : 'essential' }), true, `call ${i}`);
+    }
+    fake += 2_000;
+    assert.equal(await acquireFyersRateSlot({ priority: 'optional' }), false, 'optional refused at 80%');
+    for (let i = 80; i < 100; i++) {
+      fake += 2_000;
+      assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true, `essential ${i}`);
+    }
+    fake += 2_000;
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), false, 'essential refused at 100%');
+    await assert.rejects(() => requireFyersRateSlot(), FyersBudgetExhaustedError);
+    const usage = getFyersDailyUsage();
+    assert.equal(usage.used, 100);
+    assert.equal(usage.refused, 3);
+    assert.equal(usage.budget, 100);
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPD', prev.rpd], ['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('daily budget resets on a new IST day', async () => {
+  const prev = process.env.FYERS_MAX_RPD;
+  process.env.FYERS_MAX_RPD = '100';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  // 2027-01-04 10:00 IST
+  let fake = Date.UTC(2027, 0, 4, 4, 30);
+  Date.now = () => fake;
+  try {
+    for (let i = 0; i < 100; i++) {
+      fake += 2_000;
+      await acquireFyersRateSlot();
+    }
+    fake += 2_000;
+    assert.equal(await acquireFyersRateSlot(), false);
+    fake = Date.UTC(2027, 0, 5, 3, 0); // next day 08:30 IST
+    assert.equal(await acquireFyersRateSlot(), true);
+    assert.equal(getFyersDailyUsage().used, 1);
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    if (prev === undefined) delete process.env.FYERS_MAX_RPD;
+    else process.env.FYERS_MAX_RPD = prev;
   }
 });

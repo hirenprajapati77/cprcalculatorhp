@@ -265,6 +265,34 @@ test('Market Service - 200 SMA Plumbing', async (t) => {
     }
   });
 
+  await t.test('probeFyersDataApi() reuses a successful result for the same token', async () => {
+    const originalFetch = global.fetch;
+    const originalGetAccessToken = FyersAuthService.getAccessToken;
+    const originalGetCredentials = FyersAuthService.getCredentials;
+    let token = 'fyers_probe_token_a';
+    FyersAuthService.getAccessToken = async () => token;
+    FyersAuthService.getCredentials = () => ({ appId: 'TESTAPP-100', secretId: 'x', redirectUrl: 'http://localhost' });
+    let calls = 0;
+    global.fetch = async () => {
+      calls++;
+      return new Response(JSON.stringify({ s: 'ok', d: [{ s: 'ok', v: { lp: 800 } }] }), { status: 200 });
+    };
+    try {
+      MarketService.clearFyersProbeCache();
+      assert.strictEqual((await MarketService.probeFyersDataApi()).ok, true);
+      assert.strictEqual((await MarketService.probeFyersDataApi()).ok, true);
+      assert.strictEqual(calls, 1, 'second probe within 5 min must come from cache');
+      token = 'fyers_probe_token_b';
+      await MarketService.probeFyersDataApi();
+      assert.strictEqual(calls, 2, 'a new token must probe again');
+    } finally {
+      MarketService.clearFyersProbeCache();
+      global.fetch = originalFetch;
+      FyersAuthService.getAccessToken = originalGetAccessToken;
+      FyersAuthService.getCredentials = originalGetCredentials;
+    }
+  });
+
   await t.test('getStockData() uses Yahoo Fallback when Fyers Primary fails', async () => {
     const originalMode = env.MARKET_DATA_MODE;
     const originalFetch = global.fetch;

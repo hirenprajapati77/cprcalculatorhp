@@ -245,6 +245,9 @@ describe('GET /api/scanner/top ranking & fall-through', () => {
         if (args?.where?.NOT?.signalSummary?.contains && r.signalSummary.includes(args.where.NOT.signalSummary.contains)) {
           return false;
         }
+        if (typeof args?.where?.score?.gte === 'number' && r.score < args.where.score.gte) {
+          return false;
+        }
         return true;
       });
 
@@ -283,6 +286,10 @@ describe('GET /api/scanner/top ranking & fall-through', () => {
       assert.equal(data.results[0].score, 82);
       assert.equal(data.results[1].score, 77);
       assert.equal(data.results[2].score, 68);
+
+      // High Conviction card counts actionable score>=75 setups (GODREJCP 82, TITAN 77), not the list length.
+      assert.equal(data.highConvictionCount, 2);
+      assert.equal(data.highConvictionMinScore, 75);
     } finally {
       prisma.scannerResult.findMany = originalFindMany;
       prisma.marketSnapshot.findMany = originalSnapshotFindMany;

@@ -1,5 +1,6 @@
 import { getISTDateString } from '@/lib/market-hours';
 import { fetchWithDeadline } from '../../lib/fetch-with-deadline';
+import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
 import { FyersAuthService } from '../fyers-auth.service';
 import { isValidOhlcvGeometry } from '../market-tools/historical-window-validation';
@@ -71,6 +72,8 @@ export class NiftyHistoryService {
       `symbol=${encodeURIComponent('NSE:NIFTY50-INDEX')}` +
       `&resolution=D&date_format=1&range_from=${fromDate}&range_to=${toDate}`;
 
+    // Count against the shared Fyers rate/daily budget like every other Fyers call.
+    await requireFyersRateSlot({ priority: 'essential' });
     const res = await fetchWithDeadline(
       url,
       {
