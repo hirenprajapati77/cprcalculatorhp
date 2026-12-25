@@ -156,7 +156,7 @@ test('getFyersMaxRpd defaults to 4600 and clamps FYERS_MAX_RPD to 100..500000', 
   }
 });
 
-test('daily budget: optional stops at 80%, essential at 100%, requireFyersRateSlot throws', async () => {
+test('daily budget: optional stops at 80%, essential at 92%, reserved at 100%', async () => {
   const prev = { rpd: process.env.FYERS_MAX_RPD, rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
   process.env.FYERS_MAX_RPD = '100';
   process.env.FYERS_MAX_RPS = '5';
@@ -174,16 +174,22 @@ test('daily budget: optional stops at 80%, essential at 100%, requireFyersRateSl
     }
     fake += 2_000;
     assert.equal(await acquireFyersRateSlot({ priority: 'optional' }), false, 'optional refused at 80%');
-    for (let i = 80; i < 100; i++) {
+    for (let i = 80; i < 92; i++) {
       fake += 2_000;
       assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true, `essential ${i}`);
     }
     fake += 2_000;
-    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), false, 'essential refused at 100%');
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), false, 'essential refused at 92%');
+    for (let i = 92; i < 100; i++) {
+      fake += 2_000;
+      assert.equal(await acquireFyersRateSlot({ priority: 'reserved' }), true, `reserved ${i}`);
+    }
+    fake += 2_000;
+    assert.equal(await acquireFyersRateSlot({ priority: 'reserved' }), false, 'reserved refused at 100%');
     await assert.rejects(() => requireFyersRateSlot(), FyersBudgetExhaustedError);
     const usage = getFyersDailyUsage();
     assert.equal(usage.used, 100);
-    assert.equal(usage.refused, 3);
+    assert.equal(usage.refused, 4);
     assert.equal(usage.budget, 100);
   } finally {
     Date.now = realNow;
@@ -207,7 +213,7 @@ test('daily budget resets on a new IST day', async () => {
   try {
     for (let i = 0; i < 100; i++) {
       fake += 2_000;
-      await acquireFyersRateSlot();
+      await acquireFyersRateSlot({ priority: 'reserved' });
     }
     fake += 2_000;
     assert.equal(await acquireFyersRateSlot(), false);

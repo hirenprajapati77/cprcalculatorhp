@@ -13,7 +13,9 @@
  *   `>= (FYERS_MAX_RPM - 10)` calls, returns `false` immediately so the caller skips the call
  *   and preserves budget for essential requests.
  *
- * Daily budget (IST calendar day): optional calls stop at 80% of `FYERS_MAX_RPD`, essential calls at 100%.
+ * Daily budget (IST calendar day): optional calls stop at 80% of `FYERS_MAX_RPD`, essential at 92%, and
+ * `'reserved'` calls (overnight BTST/STBT discovery, NIFTY regime) may use the last 8% so a busy day never
+ * starves the 15:10 picks. `'reserved'` is paced exactly like `'essential'` per second / minute.
  * A refused call returns `false`; callers treat it like a Fyers failure (Yahoo fallback / skip). The count is
  * mirrored to Redis (best effort) so a PM2 restart mid-day does not reset it.
  */
@@ -35,6 +37,8 @@ const MIN_FYERS_MAX_RPD = 100;
 const MAX_FYERS_MAX_RPD = 500_000;
 /** Optional (15m enrichment) calls stop at this share of the daily budget. */
 const OPTIONAL_DAILY_SHARE = 0.8;
+/** Essential calls stop here; the last share is kept for 'reserved' calls (15:10 BTST/STBT discovery, NIFTY regime). */
+const ESSENTIAL_DAILY_SHARE = 0.92;
 
 /** Thrown by callers that cannot proceed without a Fyers slot (the daily budget is used up). */
 export class FyersBudgetExhaustedError extends Error {
@@ -44,7 +48,7 @@ export class FyersBudgetExhaustedError extends Error {
   }
 }
 
-export type FyersRatePriority = 'essential' | 'optional';
+export type FyersRatePriority = 'essential' | 'optional' | 'reserved';
 
 export interface AcquireFyersRateSlotOptions {
   priority?: FyersRatePriority;
@@ -132,7 +136,12 @@ export async function acquireFyersRateSlot(
   // Daily budget: optional calls stop at 80%, essential calls at 100%.
   rollDay(Date.now());
   const rpd = getFyersMaxRpd();
-  const dayCap = priority === 'optional' ? Math.floor(rpd * OPTIONAL_DAILY_SHARE) : rpd;
+  const dayCap =
+    priority === 'optional'
+      ? Math.floor(rpd * OPTIONAL_DAILY_SHARE)
+      : priority === 'essential'
+        ? Math.floor(rpd * ESSENTIAL_DAILY_SHARE)
+        : rpd;
   if (dayCount >= dayCap) {
     dayRefused++;
     return false;

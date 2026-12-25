@@ -73,7 +73,7 @@ export class NiftyHistoryService {
       `&resolution=D&date_format=1&range_from=${fromDate}&range_to=${toDate}`;
 
     // Count against the shared Fyers rate/daily budget like every other Fyers call.
-    await requireFyersRateSlot({ priority: 'essential' });
+    await requireFyersRateSlot({ priority: 'reserved' });
     const res = await fetchWithDeadline(
       url,
       {
