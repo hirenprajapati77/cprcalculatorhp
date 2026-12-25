@@ -1,8 +1,9 @@
 import { env } from '@/config/env';
+import { assessAlertEntry, describeAlertEntry } from '@/lib/alert-entry-context';
 import { BtstScoreResultEnriched } from '../backtest/btst.service';
 import { OptionSuggestion } from '../option-suggestion.service';
 import { prisma } from '../../lib/db';
-import { BTST_CLOCK } from '@/lib/market-hours';
+import { BTST_CLOCK, getISTTime } from '@/lib/market-hours';
 import { ADVANCED_SCORE } from '@/config/trading-constants';
 
 import { decrypt } from '../../lib/crypto';
@@ -327,10 +328,27 @@ export class TelegramService {
       return { ok: false, reason: 'missing_config' };
     }
 
+    const nowMinute = getISTTime().totalMinutes;
+    let watchOnlyCount = 0;
     const stockLines = stocks.map((s) => {
       const isBreakdown =
         s.alertKind === 'BREAKDOWN' || s.signals?.includes('BREAKDOWN');
       const icon = isBreakdown ? '📉' : '🚀';
+      // Where CMP stands vs the planned (pullback) entry: honest "wait for retest" / R:R-at-CMP / watch-only text.
+      // Display only — entry, stop, target and the send decision are unchanged.
+      const entryCtx = assessAlertEntry({
+        direction: isBreakdown ? 'SHORT' : 'LONG',
+        ltp: s.ltp,
+        entry: s.entry,
+        sl: s.sl,
+        target: s.target,
+        target2: s.target2 ?? null,
+        nowMinute,
+      });
+      if (entryCtx.watchOnly) watchOnlyCount++;
+      const entryLines = describeAlertEntry(entryCtx, s.entry, s.ltp, isBreakdown ? 'SHORT' : 'LONG')
+        .map((l) => `\n   ${escapeTelegramHtml(l)}`)
+        .join('');
 
       const target2Line =
         s.target2 !== undefined && s.target2 !== null
@@ -356,7 +374,7 @@ export class TelegramService {
         `${icon} <b>${escapeTelegramHtml(s.symbol)}</b> (${escapeTelegramHtml(s.sector)})\n` +
         `   LTP: ₹${s.ltp.toFixed(2)} | Score: ${s.score}\n` +
         `   Entry: ₹${s.entry.toFixed(2)} | SL: ₹${s.sl.toFixed(2)} | Target 1: ₹${s.target.toFixed(2)}${target2Line}\n` +
-        `   RR: ${escapeTelegramHtml(s.rr)}${optionText}\n` +
+        `   RR at entry: ${escapeTelegramHtml(s.rr)}${optionText}${entryLines}\n` +
         `   <i>${escapeTelegramHtml(slFooter)}</i>`
       );
     });
@@ -375,12 +393,14 @@ export class TelegramService {
     const hasBreakout = stocks.some(
       (s) => s.alertKind === 'BREAKOUT' || s.signals?.includes('BREAKOUT') || !s.alertKind
     );
-    const headline =
+    const allWatchOnly = watchOnlyCount === stocks.length;
+    const baseHeadline =
       hasBreakout && hasBreakdown
         ? 'NEW BREAKOUT / BREAKDOWN SIGNALS'
         : hasBreakdown
           ? `NEW BREAKDOWN SIGNAL${stocks.length > 1 ? 'S' : ''}`
           : `NEW BREAKOUT SIGNAL${stocks.length > 1 ? 'S' : ''}`;
+    const headline = allWatchOnly ? `${baseHeadline} (WATCH ONLY)` : baseHeadline;
 
     // Get unique classifications and check for volume spike across the batch
     const classifications = Array.from(new Set(stocks.map(s => s.classification || 'NORMAL'))).join(' / ');

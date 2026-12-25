@@ -405,6 +405,9 @@ model AppSettings {
   telegramToken       String   @default("")
   telegramChatId      String   @default("")
   telegramGroupChatId String   @default("")
+  /// Authoritative NSE F&O stock list (comma-separated), refreshed daily from NSE fo_mktlots.csv. Durable copy of the Redis cache.
+  fnoSymbols          String   @default("")
+  fnoSymbolsUpdatedAt DateTime?
   updatedAt           DateTime @updatedAt
 }
 

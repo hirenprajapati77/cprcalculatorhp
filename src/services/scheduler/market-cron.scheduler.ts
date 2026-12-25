@@ -26,6 +26,7 @@ import { runMarketToolsPrecomputeJob } from '@/services/market-tools/market-tool
 import { MarketToolsWatchService } from '@/services/alert/market-tools-watch.service';
 import { withTimeout, TimeoutError } from '@/lib/with-timeout';
 import { MarketService } from '@/services/market.service';
+import { runDailyFnoUniverseRefresh } from '@/services/fno-universe-check.service';
 
 let started = false;
 /** Prevent overlapping 60s ticks when a prior tick is still running overnight/scan work. */
@@ -279,6 +280,7 @@ function summarizeResult(result: unknown): string {
   if (typeof r.reportId === 'string') parts.push(`reportId=${r.reportId}`);
   if (typeof r.count === 'number') parts.push(`count=${r.count}`);
   if (typeof r.universe === 'string') parts.push(`universe=${r.universe}`);
+  if (typeof r.count === 'number') parts.push(`fno=${r.count} +${String(r.added)} -${String(r.removed)}`);
   if (typeof r.warmed === 'number') parts.push(`warmed=${r.warmed}/${String(r.total)} cached=${String(r.alreadyCached)} failed=${String(r.failed)}`);
   if (Array.isArray(r.logged)) parts.push(`logged=${r.logged.length}`);
   if (Array.isArray(r.skipped)) parts.push(`skipped=${r.skipped.length}`);
@@ -366,6 +368,12 @@ export function startMarketCronScheduler(): void {
           true,
           180_000
         );
+      }
+
+      // 08:20–08:34 IST — refresh the NSE F&O stock list (SEBI/NSE add and remove stocks during the month).
+      // Runs before the warm-up so new stocks are warmed too. Fails soft: the last good list stays live.
+      if (istTime.totalMinutes >= 8 * 60 + 20 && istTime.totalMinutes < 8 * 60 + 35) {
+        await runClaimedJob(`fno-universe-refresh:${dateKey}`, runDailyFnoUniverseRefresh, 'fno-universe-refresh', true, 60_000);
       }
 
       // 08:40–08:58 IST — warm today's daily-candle cache from Fyers before the 09:15 scan, so the

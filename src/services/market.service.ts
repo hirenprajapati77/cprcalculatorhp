@@ -20,6 +20,7 @@ import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.serv
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 import { acquireFyersRateSlot, requireFyersRateSlot, getFyersDailyUsage } from '@/lib/fyers-rate-limiter';
 import { buildDataProvenance, type DataProvenance } from '@/lib/data-provenance';
+import { NSE_SECTOR_MAP, canonicalizeSector } from '@/services/market-tools/nse-sector-map';
 import {
   resolveRangeProvenance,
   quoteSessionFields,
@@ -423,6 +424,23 @@ const STOCK_UNIVERSE: {
   { symbol: 'TMPV        ', name: 'Tata Motors Passenger Vehicles     ', sector: 'Automotive               ', marketCap: 280000, isNifty50: true , isNifty200: true , isFnO: true  },
   { symbol: 'WAAREEENER  ', name: 'WAAREEENER                         ', sector: 'Other                    ', marketCap: 30000 , isNifty50: false, isNifty200: false, isFnO: true  },
 ];
+
+/**
+ * 63 of the 212 F&O stocks in STOCK_UNIVERSE carry sector 'Other' (e.g. ICICIPRULI, AUBANK, GLENMARK), so the
+ * sector heatmap, sector regime and alerts show them as "Other". Resolve those from the NSE sector map
+ * (canonical platform names); keep every explicit sector as it is.
+ */
+function resolveSector(symbol: string, staticSector: string): string {
+  const current = staticSector.trim();
+  if (current && current !== 'Other') return staticSector;
+  const mapped = NSE_SECTOR_MAP[symbol.trim().toUpperCase()];
+  return mapped ? canonicalizeSector(mapped) : staticSector;
+}
+
+function withResolvedSector<T extends { symbol: string; sector: string }>(s: T): T {
+  const sector = resolveSector(s.symbol, s.sector);
+  return sector === s.sector ? s : { ...s, sector };
+}
 
 /** Status-probe cache lifetimes (see probeFyersDataApi). */
 const FYERS_PROBE_CACHE_OK_MS = 5 * 60_000;
@@ -1354,6 +1372,22 @@ export class MarketService {
     } catch (err) {
       console.warn('[MarketService] Failed to load dynamic F&O universe from cache:', err);
     }
+    // Redis empty/expired: fall back to the durable Postgres copy (AppSettings.fnoSymbols).
+    try {
+      const { loadFnoListFromDb } = await import('./fno-universe-check.service');
+      const fromDb = await loadFnoListFromDb();
+      if (fromDb && fromDb.length > 0) {
+        this.setDynamicFnoSymbols(fromDb);
+        try {
+          await CacheService.set('fno_universe:authoritative_symbols', fromDb, 35 * 24 * 3600);
+        } catch {
+          /* non-fatal */
+        }
+        return true;
+      }
+    } catch (err) {
+      console.warn('[MarketService] Failed to load dynamic F&O universe from Postgres:', err);
+    }
     return false;
   }
 
@@ -1365,7 +1399,7 @@ export class MarketService {
    */
   static getRawUniverse() {
     if (!this.dynamicFnoSymbols) {
-      return [...STOCK_UNIVERSE];
+      return STOCK_UNIVERSE.map(withResolvedSector);
     }
     const fnoSet = this.dynamicFnoSymbols;
     const existingSymbols = new Set<string>();
@@ -1373,7 +1407,7 @@ export class MarketService {
       const cleanSym = s.symbol.trim().toUpperCase();
       existingSymbols.add(cleanSym);
       return {
-        ...s,
+        ...withResolvedSector(s),
         isFnO: fnoSet.has(cleanSym),
       };
     });
@@ -1384,7 +1418,7 @@ export class MarketService {
         mapped.push({
           symbol: fnoSym,
           name: fnoSym,
-          sector: 'Other',
+          sector: resolveSector(fnoSym, 'Other'),
           marketCap: 0,
           isNifty50: false,
           isNifty200: false,
@@ -1465,7 +1499,7 @@ export class MarketService {
 
     // Look up metadata — works for all 200+ F&O stocks
     const staticMeta = STOCK_UNIVERSE.find(s => s.symbol.trim() === cleanSymbol);
-    const sector = (staticMeta?.sector || 'Other').trim();
+    const sector = resolveSector(cleanSymbol, staticMeta?.sector || 'Other').trim();
     const marketCap = staticMeta?.marketCap || 50000;
 
     // ── LIVE MODE: Fyers quotes+history primary, Yahoo (incl. 15m) as fallback ─

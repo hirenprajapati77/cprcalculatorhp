@@ -38,7 +38,7 @@ test('FnoUniverseCheckService', async (t) => {
 HDFC BANK,HDFCBANK
 RELIANCE INDUSTRIES,RELIANCE`);
     
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.data?.hasDrift, false);
     assert.strictEqual(result.data?.newlyEligible.length, 0);
@@ -51,7 +51,7 @@ RELIANCE INDUSTRIES,RELIANCE`);
     setupMocks(`UNDERLYING,SYMBOL
 HDFC BANK,HDFCBANK`);
     
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.data?.hasDrift, true);
     assert.ok(result.data?.newlyIneligible.includes('RELIANCE    '));
@@ -64,7 +64,7 @@ HDFC BANK,HDFCBANK
 RELIANCE INDUSTRIES,RELIANCE
 NEW COMPANY,NEWCO`);
     
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.data?.hasDrift, true);
     assert.ok(result.data?.symbolsOnlyInNse.some(s => s.trim() === 'NEWCO'));
@@ -73,7 +73,7 @@ NEW COMPANY,NEWCO`);
   await t.test('should handle fetch failure gracefully', async () => {
     setupMocks('', false, 503);
 
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, false);
     assert.ok(result.error?.includes('503'));
   });
@@ -85,7 +85,7 @@ HDFC BANK, hdfcbank
 RELIANCE INDUSTRIES, ReLiAnCe
 NOT FNO, NONFNO`);
 
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.data?.hasDrift, true);
     // NONFNO is locally isFnO=false, so it becomes newlyEligible
@@ -102,7 +102,7 @@ NOT FNO, NONFNO`);
       throw err;
     };
 
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, false);
     assert.ok(result.error?.includes('timeout') || result.error?.includes('aborted'));
   });
@@ -113,7 +113,7 @@ NOT FNO, NONFNO`);
 HDFC BANK,HDFCBANK
 NON FNO STOCK,NONFNO`);
 
-    const result = await FnoUniverseCheckService.checkDrift();
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
     assert.strictEqual(result.ok, true);
     assert.strictEqual(result.data?.appliedToRuntime, true);
 
@@ -216,7 +216,7 @@ RELIANCE INDUSTRIES,RELIANCE
 YES BANK,YESBANK`);
 
     try {
-      const result = await FnoUniverseCheckService.checkDrift();
+      const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
       assert.strictEqual(result.ok, true);
       assert.strictEqual(result.data?.hasDrift, true);
       assert.ok(result.data?.newlyEligible.some(s => s.trim() === 'YESBANK'), 'YESBANK should be flagged as newlyEligible');
@@ -241,7 +241,7 @@ RELIANCE INDUSTRIES,RELIANCE
 YES BANK,YESBANK`);
 
     try {
-      const result = await FnoUniverseCheckService.checkDrift();
+      const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
       assert.strictEqual(result.ok, true);
       assert.strictEqual(result.data?.hasDrift, false);
       assert.strictEqual(result.data?.newlyEligible.length, 0);

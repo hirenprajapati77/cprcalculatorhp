@@ -47,6 +47,8 @@ test('F&O Universe Cron coverage wiring (Fix 3 runtime guard)', async (t) => {
           symbolsOnlyInNse: [],
           hasDrift: false,
           appliedToRuntime: true,
+        addedSinceLast: [],
+        removedSinceLast: [],
         },
       };
     };
@@ -88,6 +90,8 @@ test('F&O Universe Cron coverage wiring (Fix 3 runtime guard)', async (t) => {
         symbolsOnlyInNse: [],
         hasDrift: false,
         appliedToRuntime: true,
+        addedSinceLast: [],
+        removedSinceLast: [],
       },
     });
 
