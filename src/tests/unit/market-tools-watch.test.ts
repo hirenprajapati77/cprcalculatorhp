@@ -9,7 +9,9 @@ import { getNextNseTradingDay, getISTDateString } from '@/lib/market-hours';
 import type { BreakoutVpaFootprint } from '@/services/vpa/vpa.math';
 import { GET as marketToolsWatchRoute } from '@/app/api/cron/market-tools-watch/route';
 import { env } from '@/config/env';
-import { resetCronRunClaims, tryClaimCronRun, completeCronRun } from '@/services/scheduler/cron-run-claim';
+import { resetCronRunClaims, tryClaimCronRun, completeCronRun, releaseCronRun } from '@/services/scheduler/cron-run-claim';
+import { CacheService } from '@/services/cache.service';
+import redisClient from '@/lib/redis';
 import {
   shouldCompleteClaimedJob,
   isMarketToolsPrecomputeWindowOpen,
@@ -678,6 +680,12 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
 
     it('scheduler claim lifecycle: releases claim on precompute_not_ready and retains claim on success preventing double dispatch', async () => {
       const claimKey = `market-tools-watch:${scanDate}`;
+      resetCronRunClaims();
+      if (CacheService.isRedisConnected && redisClient) {
+        try {
+          await redisClient.del(`cron_done:${claimKey}`, `cron_lock:${claimKey}`);
+        } catch { /* ignore */ }
+      }
 
       // Scenario A: Precompute is pending at 19:30 IST
       // 1. Claim acquired
@@ -698,6 +706,7 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
       assert.equal(shouldCompleteA, false);
 
       // Simulate scheduler releasing the claim upon false evaluation
+      await releaseCronRun(claimKey);
       resetCronRunClaims();
 
       // Scenario B: Precompute completes at 19:32 IST
@@ -738,6 +747,11 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
 
     it('simulates a delayed precompute job spanning across the 19:30 boundary and confirms WATCH eventually sends once reports become ready', async () => {
       resetCronRunClaims();
+      if (CacheService.isRedisConnected && redisClient) {
+        try {
+          await redisClient.del(`cron_done:market-tools-watch:${scanDate}`, `cron_lock:market-tools-watch:${scanDate}`);
+        } catch { /* ignore */ }
+      }
       const dateKey = scanDate;
 
       // 1. Verify window behavior around boundaries
@@ -808,8 +822,19 @@ describe('Market Tools Telegram WATCH Pipeline (Phase 1)', () => {
   describe('7. WATCH Scheduler forceDate Propagation Regression Guards', () => {
     const originalRunWatch = MarketToolsWatchService.runWatch;
 
-    beforeEach(() => {
+    beforeEach(async () => {
       resetCronRunClaims();
+      if (CacheService.isRedisConnected && redisClient) {
+        try {
+          const todayKey = getISTDateString(new Date());
+          await redisClient.del(
+            'cron_done:market-tools-watch:2026-10-14',
+            'cron_lock:market-tools-watch:2026-10-14',
+            `cron_done:market-tools-watch:${todayKey}`,
+            `cron_lock:market-tools-watch:${todayKey}`,
+          );
+        } catch { /* ignore */ }
+      }
     });
 
     it('captures forceDate when runMarketToolsWatchJob is invoked with a specific date', async () => {

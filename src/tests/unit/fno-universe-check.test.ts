@@ -150,7 +150,9 @@ NON FNO STOCK,NONFNO`);
 
   await t.test('MarketService.loadDynamicFnoUniverse loads from cache and handles cache misses gracefully (Finding 7)', async () => {
     const { CacheService } = await import('../../services/cache.service');
+    const { prisma } = await import('../../lib/db');
     const origGet = CacheService.get;
+    const origFindUnique = prisma.appSettings.findUnique;
 
     try {
       // Case A: Cache returns valid symbols
@@ -159,6 +161,9 @@ NON FNO STOCK,NONFNO`);
       assert.strictEqual(loaded, true);
       assert.strictEqual(MarketService.getDynamicFnoSymbols()?.has('SBIN'), true);
       assert.strictEqual(MarketService.getDynamicFnoSymbols()?.has('INFY'), true);
+
+      // Isolate cache-miss/error cases from any row persisted in Postgres by earlier tests in CI.
+      (prisma.appSettings as any).findUnique = async () => null;
 
       // Case B: Cache returns null (cache miss) -> should return false and not throw
       MarketService.clearDynamicFnoSymbols();
@@ -174,6 +179,7 @@ NON FNO STOCK,NONFNO`);
       assert.strictEqual(MarketService.getDynamicFnoSymbols(), null);
     } finally {
       CacheService.get = origGet;
+      (prisma.appSettings as any).findUnique = origFindUnique;
       MarketService.clearDynamicFnoSymbols();
     }
   });
