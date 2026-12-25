@@ -40,6 +40,7 @@ function makeSignal(partial: Partial<OvernightSignal>): OvernightSignal {
     conflictConfidence: 100,
     qualityModelVersion: 1,
     qualityBucket: 'TRADEABLE',
+    qualityReasons: null,
     eventRiskReason: null,
     relativeStrength: 1,
     slippageModelVersion: null,

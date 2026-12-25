@@ -275,6 +275,8 @@ model OvernightSignal {
   conflictConfidence   Int?
   qualityModelVersion  Int?
   qualityBucket        String?
+  /// Comma-separated rules that pushed the signal below TRADEABLE (SignalQualityService.reasons). Null = TRADEABLE or not recorded.
+  qualityReasons       String?
   eventRiskReason      String?
   relativeStrength     Float?
   slippageModelVersion Int?
