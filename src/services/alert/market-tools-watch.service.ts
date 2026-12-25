@@ -402,6 +402,16 @@ export class MarketToolsWatchService {
    * Dispatches the WATCH notification via TelegramService.
    * Supports dry-run mode and structured logs.
    */
+  private static async saveTriggers(report: WatchReportResult): Promise<void> {
+    if (!report.scanDate || !report.nextSessionDate || !report.candidates?.length) return;
+    try {
+      const { WatchTriggerService } = await import('./watch-trigger.service');
+      await WatchTriggerService.saveFromWatchlist(report.scanDate, report.nextSessionDate, report.candidates);
+    } catch (err) {
+      console.warn('[MarketToolsWatchService] Failed to save next-day triggers:', err instanceof Error ? err.message : err);
+    }
+  }
+
   static async dispatchWatchAlerts(
     options?: DispatchWatchAlertsOptions
   ): Promise<DispatchWatchAlertsResult> {
@@ -454,6 +464,8 @@ export class MarketToolsWatchService {
          telegramRes.reason === 'max_retries_exceeded');
 
       if (isUncertain) {
+        // The message most likely arrived; set up next-day triggers so its stocks are still watched.
+        await this.saveTriggers(report);
         console.warn(
           `[MarketToolsWatchService] Delivery status uncertain (delivery_unknown) for scanDate=${report.scanDate}, nextSession=${report.nextSessionDate}, reportId=${reportId}: ` +
           `Telegram request timed out or network connection broke after dispatch (${telegramRes.reason}). Automatic retry suppressed to avoid duplicate delivery.`
@@ -489,6 +501,9 @@ export class MarketToolsWatchService {
     console.log(
       `[MarketToolsWatchService] Successfully dispatched WATCH alert for scanDate=${report.scanDate}, reportId=${reportId}`
     );
+
+    // Next-day BUY triggers for the stocks just sent (best effort; never fails the watch dispatch).
+    await this.saveTriggers(report);
 
     return {
       success: true,

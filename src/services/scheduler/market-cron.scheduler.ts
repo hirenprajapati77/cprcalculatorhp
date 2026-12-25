@@ -27,6 +27,7 @@ import { MarketToolsWatchService } from '@/services/alert/market-tools-watch.ser
 import { withTimeout, TimeoutError } from '@/lib/with-timeout';
 import { MarketService } from '@/services/market.service';
 import { runDailyFnoUniverseRefresh } from '@/services/fno-universe-check.service';
+import { WatchTriggerService } from '@/services/alert/watch-trigger.service';
 
 let started = false;
 /** Prevent overlapping 60s ticks when a prior tick is still running overnight/scan work. */
@@ -278,6 +279,7 @@ function summarizeResult(result: unknown): string {
   if (typeof r.success === 'boolean') parts.push(`success=${r.success}`);
   if (typeof r.deliveryStatus === 'string') parts.push(`deliveryStatus=${r.deliveryStatus}`);
   if (typeof r.reportId === 'string') parts.push(`reportId=${r.reportId}`);
+  if (typeof r.pending === 'number') parts.push(`watch pending=${r.pending} triggered=${String(r.triggered)} expired=${String(r.expired)}`);
   if (typeof r.count === 'number') parts.push(`count=${r.count}`);
   if (typeof r.universe === 'string') parts.push(`universe=${r.universe}`);
   if (typeof r.count === 'number') parts.push(`fno=${r.count} +${String(r.added)} -${String(r.removed)}`);
@@ -367,6 +369,19 @@ export function startMarketCronScheduler(): void {
           'btst-journal',
           true,
           180_000
+        );
+      }
+
+      // 09:20–15:10 IST — Market Tools next-day BUY triggers (one claim per 5-minute bucket; after 15:00 the
+      // remaining triggers expire and the day summary is sent). Respects MARKET_TOOLS_TRIGGERS.
+      if (istTime.totalMinutes >= 9 * 60 + 20 && istTime.totalMinutes <= 15 * 60 + 10) {
+        const bucket = Math.floor(istTime.totalMinutes / 5);
+        await runClaimedJob(
+          `watch-trigger:${dateKey}:${bucket}`,
+          () => WatchTriggerService.checkPendingTriggers(),
+          'watch-trigger',
+          true,
+          60_000
         );
       }
 

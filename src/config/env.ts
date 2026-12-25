@@ -130,6 +130,12 @@ const envSchema = z.object({
    */
   SECTOR_FILTER_MODE: z.enum(['shadow', 'live']).default('shadow'),
   /**
+   * Market Tools next-day BUY triggers (src/services/alert/watch-trigger.service.ts).
+   * 'live' = Telegram BUY alert when a watchlist stock breaks its previous-day high; 'shadow' = record and log
+   * only (no Telegram); 'off' = do nothing.
+   */
+  MARKET_TOOLS_TRIGGERS: z.enum(['live', 'shadow', 'off']).default('live'),
+  /**
    * Max signals the daily CPR journal will auto-log, ranked by score desc.
    * Must be a positive integer: 0 would silently disable journaling, a
    * negative value flips Prisma `take` to "from the end" (lowest scores),
