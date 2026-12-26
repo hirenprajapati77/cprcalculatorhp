@@ -33,7 +33,7 @@ PR #439 added `resolveSector` in `src/services/market.service.ts`, mapping the 6
   ```
 - Thresholds: `< 1.0` → `'LOW'`, `1.0–2.5` → `'MEDIUM'`, `> 2.5` → `'HIGH'`.
 - Worked example: moving `sectorRisk` from `1.0` to `1.3` changes `riskFactor` by `(1.3 - 1.0) * 0.2 = +0.06` (only flips `riskLevel` if already within `0.06` of `1.0` or `2.5`).
-- Neither `sectorRisk` nor `riskLevel` is read by any other file in `src/services/overnight/`, so final overnight score and classification (`READY` / `WATCH` / `STRONG` / `TRADEABLE`) are unaffected.
+- Neither `sectorRisk` nor `riskLevel` is used in overnight scoring, quality gates, alerts, or the journal, so final overnight score and classification (`READY` / `WATCH` / `STRONG` / `TRADEABLE`) are unaffected. The risk object (including `sectorRisk` and `riskLevel`) **is** returned by `/api/btst/[symbol]` and `/api/overnight/[symbol]` for single-symbol display, where `IT`, `Energy`, and `Metals` stocks shift `riskFactor` by `+0.06`.
 
 ## Production Impact
 - **No sessions yet:** #439 was deployed on Saturday `2026-12-26`; the first post-deploy session is Monday `2026-12-28`.
