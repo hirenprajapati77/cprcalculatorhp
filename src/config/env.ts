@@ -132,9 +132,9 @@ const envSchema = z.object({
   /**
    * Market Tools next-day BUY triggers (src/services/alert/watch-trigger.service.ts).
    * 'live' = Telegram BUY alert when a watchlist stock breaks its previous-day high; 'shadow' = record and log
-   * only (no Telegram); 'off' = do nothing.
+   * only (no Telegram); 'off' = do nothing. Default is 'shadow' until promoted to 'live' by explicit owner approval.
    */
-  MARKET_TOOLS_TRIGGERS: z.enum(['live', 'shadow', 'off']).default('live'),
+  MARKET_TOOLS_TRIGGERS: z.enum(['live', 'shadow', 'off']).default('shadow'),
   /**
    * Intraday CPR breakout / breakdown Telegram alerts. The 2026-12-26 server backtest (65 sessions, ~7,700
    * trades) found no edge after costs in any version, so the default no longer sends them to the group:
