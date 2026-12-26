@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { buildTriggerLevels, evaluateTrigger, MAX_RISK_PCT } from '../../lib/watch-trigger';
 import { WatchTriggerService } from '../../services/alert/watch-trigger.service';
 import { TelegramService } from '../../services/alert/telegram.service';
 import { FyersAuthService } from '../../services/fyers-auth.service';
 import { env } from '../../config/env';
 
-test('MARKET_TOOLS_TRIGGERS defaults to shadow', () => {
-  assert.equal(env.MARKET_TOOLS_TRIGGERS, 'shadow');
+test('MARKET_TOOLS_TRIGGERS schema defaults to shadow', () => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src/config/env.ts'), 'utf8');
+  assert.match(src, /MARKET_TOOLS_TRIGGERS:\s*z\.enum\(\['live',\s*'shadow',\s*'off'\]\)\.default\('shadow'\)/);
 });
 
 test('buildTriggerLevels: trigger = day high, stop = day low capped at 7%', () => {
