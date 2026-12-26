@@ -148,6 +148,7 @@ async function journalClaimedAlerts(
           sig.direction,
           isIndex ? 'INDEX' : null,
           'NO_OPTION',
+          suggestion && 'error' in suggestion && suggestion.error ? `OPT_ERR_${suggestion.error}` : 'OPT_ERR_NONE_RETURNED',
           `REGIME_${regimeTrend}`,
         ]
           .filter(Boolean)
