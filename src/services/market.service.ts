@@ -442,6 +442,9 @@ function withResolvedSector<T extends { symbol: string; sector: string }>(s: T):
   return sector === s.sector ? s : { ...s, sector };
 }
 
+/** A symbol that fails this many warm-up fetches in a day is given up (others still retry). */
+const WARMUP_MAX_ATTEMPTS = 3;
+
 /** Status-probe cache lifetimes (see probeFyersDataApi). */
 const FYERS_PROBE_CACHE_OK_MS = 5 * 60_000;
 const FYERS_PROBE_CACHE_FAIL_MS = 60_000;
@@ -817,6 +820,9 @@ export class MarketService {
    * inflates RVOL at the open. Symbols already cached from Fyers are skipped, so a re-run resumes.
    * Cost: about one Fyers call per universe symbol per day, paced by the shared limiter.
    */
+  /** Per-day warm-up attempts per symbol (caps retries of a symbol that keeps failing). */
+  private static warmupAttempts = new Map<string, number>();
+
   static async warmDailyHistoryCache(
     symbols: string[],
     market: 'NSE' | 'BSE' = 'NSE',
@@ -835,7 +841,9 @@ export class MarketService {
     let warmed = 0;
     let alreadyCached = 0;
     let failed = 0;
+    let givenUp = 0;
     let message: string | undefined;
+    if (this.warmupAttempts.size > 5000) this.warmupAttempts.clear();
 
     if (!(await FyersAuthService.getAccessToken())) {
       return { success: false, total: unique.length, warmed, alreadyCached, failed, message: 'Fyers not connected' };
@@ -866,9 +874,13 @@ export class MarketService {
         message = `daily budget guard (${usage.used}/${usage.budget})`;
         break;
       }
+      const attemptKey = `${todayStr}:${sym}`;
+      const attempts = (this.warmupAttempts.get(attemptKey) ?? 0) + 1;
+      this.warmupAttempts.set(attemptKey, attempts);
       const bundle = await this.fetchFyersDailyHistory(sym, market, todayStr);
       if (!bundle) {
         failed++;
+        if (attempts >= WARMUP_MAX_ATTEMPTS) givenUp++;
         continue;
       }
       try {
@@ -880,8 +892,9 @@ export class MarketService {
     }
 
     const done = alreadyCached + warmed;
-    // Retry (release the claim) while symbols are left and we stopped early; terminal otherwise.
-    const success = message === undefined || done >= unique.length;
+    // Terminal (keep the claim) only when every symbol is warmed/cached or has used its attempts. Otherwise
+    // release the claim so the next minute retries the remaining symbols (cached ones are skipped).
+    const success = done + givenUp >= unique.length;
     return { success, total: unique.length, warmed, alreadyCached, failed, ...(message ? { message } : {}) };
   }
 

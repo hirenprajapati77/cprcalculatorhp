@@ -537,8 +537,10 @@ export class IndexDiscoverService {
         const startDateObj = new Date(currentTime);
         startDateObj.setDate(startDateObj.getDate() - 90);
 
-        let history = await HistoricalProvider.getHistory(instrument.yahooSymbol, startDateObj, endDateObj);
         const liveMode = (env.HISTORICAL_MODE || 'mock').toLowerCase() === 'live';
+        // HistoricalProvider THROWS on Yahoo HTTP errors / empty data — catch it here so the Fyers fallback
+        // below still runs (an uncaught throw skipped the instrument entirely).
+        let history = await this.loadYahooHistory(instrument.yahooSymbol, startDateObj, endDateObj, liveMode);
         if (liveMode && (!history || history.length < 15)) {
           // Yahoo daily history missing: fall back to Fyers so the 15:10 index run is not skipped.
           const fyersHistory = await fyersIndexDailyHistory(instrument.symbol, startDateObj, endDateObj);
@@ -850,6 +852,20 @@ export class IndexDiscoverService {
    * Scans the fixed index instrument list and returns scored INTRA signals.
    * Phase 2: live LTP + session OHLC; index-specific symmetric scorer.
    */
+  /**
+   * Yahoo daily history for an index. In live mode a Yahoo failure (HistoricalProvider throws) returns null so
+   * the caller can fall back to Fyers; in mock/cached modes errors propagate as before.
+   */
+  static async loadYahooHistory(yahooSymbol: string, start: Date, end: Date, liveMode: boolean): Promise<OHLC[] | null> {
+    try {
+      return await HistoricalProvider.getHistory(yahooSymbol, start, end);
+    } catch (err) {
+      if (!liveMode) throw err;
+      console.warn(`[IndexDiscover] Yahoo history for ${yahooSymbol} failed (${err instanceof Error ? err.message : String(err)}); trying Fyers`);
+      return null;
+    }
+  }
+
   static async discoverIntraday(dateOverride?: Date): Promise<IndexSignalResult[]> {
     const currentTime = dateOverride || new Date();
     const dateStr = getISTDateString(currentTime);
@@ -886,14 +902,27 @@ export class IndexDiscoverService {
         const startDateObj = new Date(currentTime);
         startDateObj.setDate(startDateObj.getDate() - 90);
 
-        const history = await HistoricalProvider.getHistory(instrument.yahooSymbol, startDateObj, endDateObj);
+        const liveModeIntra = (env.HISTORICAL_MODE || 'mock').toLowerCase() === 'live';
+        let history = await this.loadYahooHistory(instrument.yahooSymbol, startDateObj, endDateObj, liveModeIntra);
+        if (liveModeIntra && (!history || history.length < 15)) {
+          const fyersHistory = await fyersIndexDailyHistory(instrument.symbol, startDateObj, endDateObj, 'optional');
+          if (fyersHistory.length >= 15) {
+            console.warn(`[IndexDiscover:intraday] ${instrument.symbol}: Yahoo daily history unavailable (${history?.length ?? 0}) — using Fyers (${fyersHistory.length} candles)`);
+            history = fyersHistory;
+          }
+        }
 
         if (!history || history.length < 15) {
           continue;
         }
 
-        // Fetch chart once and share it with getLiveIndexSession (avoids a second HTTP call).
-        const chartJson = await this.fetchYahoo5mChart(instrument.yahooSymbol);
+        // Fetch chart once and share it with getLiveIndexSession (avoids a second HTTP call); Fyers when Yahoo fails.
+        let chartJson = await this.fetchYahoo5mChart(instrument.yahooSymbol);
+        if (!chartJson && liveModeIntra && history && history.length > 0) {
+          const prevClose = this.resolvePreviousCompletedCandle(history, currentTime)?.close ?? null;
+          chartJson = await fyersIndex5mChart(instrument.symbol, dateStr, prevClose, 'optional');
+          if (chartJson) console.warn(`[IndexDiscover:intraday] ${instrument.symbol}: Yahoo 5m chart unavailable — using Fyers 5m bars`);
+        }
         const live = await this.getLiveIndexSession(instrument.yahooSymbol, currentTime, chartJson);
         const lastCandle = history[history.length - 1];
         const previousSessionCandle = this.resolvePreviousCompletedCandle(history, currentTime);

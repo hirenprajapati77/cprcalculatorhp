@@ -5,10 +5,10 @@
  * rate-limited, both indexes were IGNOREd for the day. These helpers fetch the same data from Fyers and shape the
  * 5m bars like a Yahoo chart response so the existing parsers (live session, VWAP / last-15m) work unchanged.
  *
- * Every call goes through the shared limiter with 'reserved' priority (the 15:10 run keeps the last 8% of the
- * daily Fyers budget). Failures return null / [] and never throw.
+ * Every call goes through the shared limiter: 'reserved' for the 15:10 run (keeps the last 8% of the daily
+ * budget), 'optional' for the on-demand intraday index screen. Failures return null / [] and never throw.
  */
-import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot, type FyersRatePriority } from '@/lib/fyers-rate-limiter';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 import { getISTDateString } from '@/lib/market-hours';
 import { isValidOhlcvGeometry } from '@/services/market-tools/historical-window-validation';
@@ -30,7 +30,8 @@ async function fetchCandles(
   symbol: string,
   resolution: 'D' | '5',
   fromDate: string,
-  toDate: string
+  toDate: string,
+  priority: FyersRatePriority
 ): Promise<FyersCandle[]> {
   try {
     const token = await FyersAuthService.getAccessToken();
@@ -40,7 +41,7 @@ async function fetchCandles(
     const url =
       `${FYERS_HISTORY_URL}?symbol=${encodeURIComponent(fyersIndexSymbol(symbol))}` +
       `&resolution=${resolution}&date_format=1&range_from=${fromDate}&range_to=${toDate}&cont_flag=1`;
-    await requireFyersRateSlot({ priority: 'reserved' });
+    await requireFyersRateSlot({ priority });
     const res = await fetchWithDeadline(
       url,
       { headers: { Authorization: `${appId}:${token}`, Accept: 'application/json' }, cache: 'no-store' },
@@ -65,8 +66,13 @@ async function fetchCandles(
 }
 
 /** Daily index history from Fyers (oldest first). */
-export async function fyersIndexDailyHistory(symbol: string, start: Date, end: Date): Promise<OHLC[]> {
-  const candles = await fetchCandles(symbol, 'D', getISTDateString(start), getISTDateString(end));
+export async function fyersIndexDailyHistory(
+  symbol: string,
+  start: Date,
+  end: Date,
+  priority: FyersRatePriority = 'reserved'
+): Promise<OHLC[]> {
+  const candles = await fetchCandles(symbol, 'D', getISTDateString(start), getISTDateString(end), priority);
   return candles
     .map((c) => ({
       date: getISTDateString(new Date(c[0] * 1000)),
@@ -111,8 +117,9 @@ export function fyersCandlesToYahooChart(candles: FyersCandle[], previousClose: 
 export async function fyersIndex5mChart(
   symbol: string,
   dateStr: string,
-  previousClose: number | null
+  previousClose: number | null,
+  priority: FyersRatePriority = 'reserved'
 ): Promise<YahooFinanceChartResponse | null> {
-  const candles = await fetchCandles(symbol, '5', dateStr, dateStr);
+  const candles = await fetchCandles(symbol, '5', dateStr, dateStr, priority);
   return fyersCandlesToYahooChart(candles, previousClose);
 }
