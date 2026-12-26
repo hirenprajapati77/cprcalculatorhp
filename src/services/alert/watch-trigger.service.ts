@@ -152,6 +152,38 @@ export class WatchTriggerService {
   }
 
   /**
+   * Price at the 15:00 cutoff for each symbol: close of today's 5m bar that ends at 15:00 (14:55-15:00), or the
+   * last bar ending at or before 15:00. One Fyers history call per symbol (only the few PENDING at 15:00).
+   * Missing data -> no entry in the map.
+   */
+  static async fetchCutoffPrices(symbols: string[], dateStr: string): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const token = await FyersAuthService.getAccessToken();
+    if (!token || symbols.length === 0) return out;
+    const { appId } = FyersAuthService.getCredentials();
+    const cutoffEpoch = Date.parse(`${dateStr}T15:00:00+05:30`) / 1000;
+    for (const sym of symbols) {
+      try {
+        await requireFyersRateSlot({ priority: 'essential' });
+        const url =
+          `https://api-t1.fyers.in/data/history?symbol=${encodeURIComponent(toFyersEquitySymbol(sym, 'NSE'))}` +
+          `&resolution=5&date_format=1&range_from=${dateStr}&range_to=${dateStr}&cont_flag=1`;
+        const res = await fetchWithDeadline(url, { headers: { Authorization: `${appId}:${token}`, Accept: 'application/json' }, cache: 'no-store' }, 10_000);
+        if (!res.ok) continue;
+        const json = (await res.json()) as { s?: string; candles?: Array<[number, number, number, number, number, number?]> };
+        if (json.s !== 'ok' || !Array.isArray(json.candles)) continue;
+        // A 5m candle stamped t covers [t, t+300); it ends at or before the cutoff when t + 300 <= cutoff.
+        const eligible = json.candles.filter((c) => Array.isArray(c) && c[0] + 300 <= cutoffEpoch && c[4] > 0);
+        const last = eligible.sort((a, b) => a[0] - b[0])[eligible.length - 1];
+        if (last && cutoffEpoch - last[0] <= 30 * 60) out.set(sym, last[4]);
+      } catch (err) {
+        console.warn(`[WatchTrigger] cutoff price for ${sym} failed:`, err instanceof Error ? err.message : err);
+      }
+    }
+    return out;
+  }
+
+  /**
    * One scan:
    *  - expire PENDING rows left over from past sessions (no scan ran after 15:00 that day)
    *  - fill NO_DATA rows whose signal-day bar now exists
@@ -181,10 +213,17 @@ export class WatchTriggerService {
         ? await this.store().findMany({ where: { sessionDate: today, status: 'TRIGGERED', alertSent: false } })
         : [];
 
-    // After 15:00 the remaining PENDING rows get ONE final price check (the scheduler may have skipped the
-    // 14:55 bucket, so the last check could be minutes old) and are then expired in the same scan.
+    // Before 15:00: live quotes. After 15:00 the remaining PENDING rows get ONE final check that uses the
+    // price AT the 15:00 cutoff (close of the 14:55-15:00 5m bar) — never a post-cutoff price — because the
+    // scheduler may have skipped the 14:55 bucket. Rows with no cutoff price are marked EXPIRED_NO_QUOTE
+    // (unknown), not EXPIRED (confirmed non-trigger).
     const symbols = [...new Set([...pending, ...undelivered].map((p) => p.symbol))];
-    const ltps = symbols.length > 0 ? await this.fetchLtps(symbols) : new Map<string, { lp: number; open?: number }>();
+    const ltps =
+      symbols.length === 0
+        ? new Map<string, { lp: number; open?: number }>()
+        : afterClose
+          ? new Map([...(await this.fetchCutoffPrices(symbols, today))].map(([k, v]) => [k, { lp: v }]))
+          : await this.fetchLtps(symbols);
     let triggered = 0;
     let expired = 0;
     let resent = 0;
@@ -202,7 +241,8 @@ export class WatchTriggerService {
         if (afterClose && decision.action === 'WAIT' && decision.note === 'ABOVE_ZONE') {
           await this.store().update({ where: { id: p.id }, data: { sawAboveZone: true } });
         }
-        await this.store().update({ where: { id: p.id }, data: { status: 'EXPIRED' } });
+        const noPrice = afterClose && !q;
+        await this.store().update({ where: { id: p.id }, data: { status: noPrice ? 'EXPIRED_NO_QUOTE' : 'EXPIRED' } });
         expired++;
         continue;
       }
@@ -220,7 +260,7 @@ export class WatchTriggerService {
       if (claimed.count === 0) continue;
       triggered++;
       console.info('[WatchTriggerFired] ' + JSON.stringify({ symbol: p.symbol, session: p.sessionDate, ltp: decision.price, trigger: p.triggerPrice, stop: p.stopPrice, module: p.module, mode: mode() }));
-      if (mode() === 'live') await this.deliverBuyAlert({ ...p, triggerLtp: decision.price }, now);
+      if (mode() === 'live') await this.deliverBuyAlert({ ...p, triggerLtp: decision.price, atCutoff: afterClose }, now);
     }
 
     // Earlier alerts whose Telegram delivery failed: re-send only while the setup is still valid.
@@ -237,7 +277,7 @@ export class WatchTriggerService {
 
   /** Sends one BUY alert and records delivery. Returns true when Telegram accepted it. */
   private static async deliverBuyAlert(
-    p: { id: string; symbol: string; sector: string; module: string; triggerPrice: number; buyZoneHigh: number; stopPrice: number; riskPct: number; stopCapped: boolean; triggerLtp: number },
+    p: { id: string; symbol: string; sector: string; module: string; triggerPrice: number; buyZoneHigh: number; stopPrice: number; riskPct: number; stopCapped: boolean; triggerLtp: number; atCutoff?: boolean },
     now: Date
   ): Promise<boolean> {
     const { TelegramService } = await import('./telegram.service');
@@ -251,7 +291,7 @@ export class WatchTriggerService {
   }
 
   static formatBuyMessage(
-    p: { symbol: string; sector: string; module: string; triggerPrice: number; buyZoneHigh: number; stopPrice: number; riskPct: number; stopCapped: boolean; triggerLtp: number },
+    p: { symbol: string; sector: string; module: string; triggerPrice: number; buyZoneHigh: number; stopPrice: number; riskPct: number; stopCapped: boolean; triggerLtp: number; atCutoff?: boolean },
     now: Date
   ): string {
     // Escaping kept local to avoid a static import cycle with telegram.service.
@@ -261,7 +301,9 @@ export class WatchTriggerService {
       `🟢 <b>BUY TRIGGER — SWING (delivery)</b>\n` +
       `📅 ${esc(time)} IST\n\n` +
       `<b>${esc(p.symbol)}</b> (${esc(p.sector)}) — from last night's watchlist (${esc(MODULE_LABEL[p.module] ?? p.module)})\n` +
-      `   Broke yesterday's high ${formatInr(p.triggerPrice)} → LTP <b>${formatInr(p.triggerLtp)}</b>\n` +
+      (p.atCutoff
+        ? `   Broke yesterday's high ${formatInr(p.triggerPrice)} → price at the 15:00 cutoff <b>${formatInr(p.triggerLtp)}</b> (final check)\n`
+        : `   Broke yesterday's high ${formatInr(p.triggerPrice)} → LTP <b>${formatInr(p.triggerLtp)}</b>\n`) +
       `   Buy zone: ${formatInr(p.triggerPrice)} – ${formatInr(p.buyZoneHigh)} (do not chase above, +${BUY_ZONE_PCT}%)\n` +
       `   Stop loss: <b>${formatInr(p.stopPrice)}</b> on a daily close — risk ${p.riskPct.toFixed(1)}%` +
       `${p.stopCapped ? ' (capped; yesterday\'s low was wider)' : " (yesterday's low)"}\n` +
@@ -290,6 +332,8 @@ export class WatchTriggerService {
         ? `• ${r.symbol} ✅ ${formatInr(r.triggerLtp ?? r.triggerPrice)} (stop ${formatInr(r.stopPrice)})${r.alertSent ? '' : ' — alert not delivered'}`
         : r.status === 'NO_DATA'
           ? `• ${r.symbol} — no signal-day data`
+          : r.status === 'EXPIRED_NO_QUOTE'
+            ? `• ${r.symbol} — no price at the 15:00 cutoff (not confirmed)`
           : `• ${r.symbol} — ${r.sawAboveZone ? 'ran above the buy zone (not chased)' : `did not break ${formatInr(r.triggerPrice)}`}`;
     console.log(`[WatchTrigger] ${sessionDate}: ${hit.length} triggered, ${missed.length} not (${chased.length} ran above zone)`);
     if (mode() === 'live') {

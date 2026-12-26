@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildTriggerLevels, evaluateTrigger, MAX_RISK_PCT } from '../../lib/watch-trigger';
 import { WatchTriggerService } from '../../services/alert/watch-trigger.service';
 import { TelegramService } from '../../services/alert/telegram.service';
+import { FyersAuthService } from '../../services/fyers-auth.service';
 
 test('buildTriggerLevels: trigger = day high, stop = day low capped at 7%', () => {
   const l = buildTriggerLevels(1520, 1478)!;
@@ -88,17 +89,22 @@ async function withHarness(
   ltps: Record<string, number>,
   sendOk: (text: string, n: number) => boolean,
   fn: (sent: string[]) => Promise<void>,
-  bars: Record<string, { high: number; low: number }> = {}
+  bars: Record<string, { high: number; low: number }> = {},
+  cutoff?: Record<string, number>
 ) {
   const origStore = WatchTriggerService.store;
   const origFetch = WatchTriggerService.fetchLtps;
   const origBars = WatchTriggerService.loadSignalDayBars;
+  const origCutoff = WatchTriggerService.fetchCutoffPrices;
   const origSend = TelegramService.sendRawMessage;
   const sent: string[] = [];
   let n = 0;
   WatchTriggerService.store = (() => fakeStore(rows)) as unknown as typeof WatchTriggerService.store;
   WatchTriggerService.fetchLtps = async () => new Map(Object.entries(ltps).map(([k, v]) => [k, { lp: v }]));
   WatchTriggerService.loadSignalDayBars = async () => new Map(Object.entries(bars));
+  // Default: the 15:00 cutoff price equals the test's current price map (tests override when they differ).
+  WatchTriggerService.fetchCutoffPrices = async (syms: string[]) =>
+    new Map(syms.filter((x) => ltps[x] !== undefined).map((x) => [x, (cutoff ?? ltps)[x]!] as [string, number]).filter(([, v]) => v !== undefined));
   TelegramService.sendRawMessage = async (text: string) => {
     n++;
     const ok = sendOk(text, n);
@@ -111,6 +117,7 @@ async function withHarness(
     WatchTriggerService.store = origStore;
     WatchTriggerService.fetchLtps = origFetch;
     WatchTriggerService.loadSignalDayBars = origBars;
+    WatchTriggerService.fetchCutoffPrices = origCutoff;
     TelegramService.sendRawMessage = origSend;
   }
 }
@@ -286,4 +293,48 @@ test('B3: a concurrent save that hits the unique key is treated as existing (row
       void realCreate;
     }
   }, bars);
+});
+
+test('P2a: final check uses the price AT the 15:00 cutoff, not a later live price', async () => {
+  const rows = [row({ id: 'a', symbol: 'AAA' }), row({ id: 'b', symbol: 'BBB' })];
+  // Live price at 15:03 would trigger both; at the 15:00 cutoff AAA was in the zone, BBB still below trigger.
+  await withHarness(rows, { AAA: 101, BBB: 101 }, () => true, async (sent) => {
+    const r = await WatchTriggerService.checkPendingTriggers(at(15, 3));
+    assert.equal(r.triggered, 1);
+    assert.equal(rows[0]!.status, 'TRIGGERED');
+    assert.equal(rows[0]!.triggerLtp, 100.6, 'recorded the cutoff price');
+    assert.equal(rows[1]!.status, 'EXPIRED');
+    const msg = sent.find((m) => m.includes('BUY TRIGGER'))!;
+    assert.match(msg, /price at the 15:00 cutoff <b>₹100\.60<\/b> \(final check\)/);
+  }, {}, { AAA: 100.6, BBB: 99.5 });
+});
+
+test('P2b: no cutoff price -> EXPIRED_NO_QUOTE (unknown), shown as not confirmed in the summary', async () => {
+  const rows = [row({ id: 'a', symbol: 'AAA' })];
+  await withHarness(rows, {}, () => true, async (sent) => {
+    await WatchTriggerService.checkPendingTriggers(at(15, 3));
+    assert.equal(rows[0]!.status, 'EXPIRED_NO_QUOTE');
+    assert.ok(sent.some((m) => m.includes('AAA — no price at the 15:00 cutoff (not confirmed)')));
+  });
+});
+
+test('fetchCutoffPrices picks the close of the 5m bar ending at 15:00', async () => {
+  const origToken = FyersAuthService.getAccessToken;
+  const origCreds = FyersAuthService.getCredentials;
+  const origFetch = global.fetch;
+  FyersAuthService.getAccessToken = async () => 'tok';
+  FyersAuthService.getCredentials = () => ({ appId: 'APP-100', secretId: 'x', redirectUrl: 'http://localhost' });
+  const t = (h: number, m: number) => Date.parse(`2026-12-29T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+05:30`) / 1000;
+  global.fetch = (async () =>
+    new Response(JSON.stringify({ s: 'ok', candles: [[t(14, 50), 1, 1, 1, 100.1, 0], [t(14, 55), 1, 1, 1, 100.6, 0], [t(15, 0), 1, 1, 1, 103, 0]] }), { status: 200 })) as typeof fetch;
+  try {
+    const m = await WatchTriggerService.fetchCutoffPrices(['AAA'], '2026-12-29');
+    assert.equal(m.get('AAA'), 100.6);
+    global.fetch = (async () => new Response('x', { status: 500 })) as typeof fetch;
+    assert.equal((await WatchTriggerService.fetchCutoffPrices(['AAA'], '2026-12-29')).size, 0);
+  } finally {
+    FyersAuthService.getAccessToken = origToken;
+    FyersAuthService.getCredentials = origCreds;
+    global.fetch = origFetch;
+  }
 });

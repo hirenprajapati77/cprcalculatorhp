@@ -78,3 +78,48 @@ test('warmDailyHistoryCache returns success:false (retry) when Fyers is not conn
     FyersAuthService.getAccessToken = origToken;
   }
 });
+
+test('P2c: a symbol that fails is retried on the next run; given up after 3 failed attempts', async () => {
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  MarketService.clearFyersPermissionBlock();
+  const origGet = CacheService.get;
+  const origSet = CacheService.set;
+  const origFetch = global.fetch;
+  const origToken = FyersAuthService.getAccessToken;
+  const origCreds = FyersAuthService.getCredentials;
+  const store = new Map<string, unknown>();
+  const today = '2027-01-05';
+  (CacheService as unknown as { get: (k: string) => Promise<unknown> }).get = async (k: string) => store.get(k) ?? null;
+  (CacheService as unknown as { set: (k: string, v: unknown) => Promise<void> }).set = async (k: string, v: unknown) => {
+    store.set(k, v);
+  };
+  FyersAuthService.getAccessToken = async () => 'tok';
+  FyersAuthService.getCredentials = () => ({ appId: 'APP-100', secretId: 'x', redirectUrl: 'http://localhost' });
+  const day = Date.UTC(2027, 0, 4) / 1000;
+  let failFor = new Set(['TCS', 'DEAD']);
+  global.fetch = (async (url: string | URL) => {
+    const sym = new URL(String(url)).searchParams.get('symbol') ?? '';
+    if ([...failFor].some((f) => sym.includes(`:${f}-`))) return new Response('err', { status: 500 });
+    return new Response(JSON.stringify({ s: 'ok', candles: [[day - 86400, 100, 110, 95, 105, 1000], [day, 105, 112, 101, 110, 1200]] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const r1 = await MarketService.warmDailyHistoryCache(['SBIN', 'TCS', 'DEAD'], 'NSE', { todayStr: today });
+    assert.equal(r1.warmed, 1);
+    assert.equal(r1.success, false, 'failures -> claim released so the next minute retries');
+    failFor = new Set(['DEAD']); // TCS recovers
+    const r2 = await MarketService.warmDailyHistoryCache(['SBIN', 'TCS', 'DEAD'], 'NSE', { todayStr: today });
+    assert.equal(r2.alreadyCached, 1);
+    assert.equal(r2.warmed, 1, 'TCS warmed on retry');
+    assert.equal(r2.success, false, 'DEAD still under its attempt cap');
+    const r3 = await MarketService.warmDailyHistoryCache(['SBIN', 'TCS', 'DEAD'], 'NSE', { todayStr: today });
+    assert.equal(r3.success, true, 'DEAD given up after 3 attempts -> terminal');
+  } finally {
+    CacheService.get = origGet;
+    CacheService.set = origSet;
+    global.fetch = origFetch;
+    FyersAuthService.getAccessToken = origToken;
+    FyersAuthService.getCredentials = origCreds;
+    __resetFyersRateLimiterForTests();
+  }
+});
