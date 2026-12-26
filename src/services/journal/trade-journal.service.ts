@@ -549,6 +549,8 @@ export class TradeJournalService {
     let estimatedNetPnlSum = 0;
     let estimatedNetPnlPctSum = 0;
     let estimatedNetCount = 0;
+    // Per closed trade: net % after estimated charges (gross % when no exit price) — drives net win rates.
+    const netByTrade: Array<{ signalType: string; netPct: number }> = [];
     for (const e of allEntries) {
       if (e.pnl === null || e.pnl === undefined) continue;
       grossPnlSum += e.pnl;
@@ -567,10 +569,18 @@ export class TradeJournalService {
         estimatedNetPnlSum += f.estimatedNetPnl;
         estimatedNetPnlPctSum += f.estimatedNetPnlPct;
         estimatedNetCount++;
+        netByTrade.push({ signalType: e.signalType, netPct: f.estimatedNetPnlPct });
       } else {
         estimatedNetPnlSum += e.pnl;
+        netByTrade.push({ signalType: e.signalType, netPct: e.pnlPct ?? 0 });
       }
     }
+    const netStats = (rows: typeof netByTrade) => ({
+      netWinRate: rows.length ? parseFloat(((rows.filter((r) => r.netPct > 0).length / rows.length) * 100).toFixed(1)) : 0,
+      avgNetPnlPct: rows.length ? parseFloat((rows.reduce((a, r) => a + r.netPct, 0) / rows.length).toFixed(2)) : 0,
+    });
+    const netAll = netStats(netByTrade);
+    const netOf = (t: string) => netStats(netByTrade.filter((r) => r.signalType === t));
 
     const closed  = allEntries.filter((e: TradeJournal) => e.pnl !== null);
     const overallWinRate = computeWinRate(closed, (e) => e.pnl ?? 0);
@@ -586,12 +596,13 @@ export class TradeJournalService {
     const winRateByType = (arr: typeof closed): number =>
       parseFloat(computeWinRate(arr, (e) => e.pnl ?? 0).winRate.toFixed(1));
 
-    // Minimum 5 trades required before crowning a bestSignalType
+    // Minimum 5 trades required before crowning a bestSignalType. Ranked by NET win rate (after
+    // estimated charges): gross win rates flatter small option premiums.
     const MIN_SAMPLE = 5;
     const bestType = (['CPR', 'BTST', 'STBT'] as const).reduce(
       (best, t) => {
         if (byType[t].length < MIN_SAMPLE) return best;
-        const wr = winRateByType(byType[t]);
+        const wr = netOf(t).netWinRate;
         return wr > best.winRate ? { type: t as 'CPR' | 'BTST' | 'STBT' | null, winRate: wr } : best;
       },
       { type: null as 'CPR' | 'BTST' | 'STBT' | null, winRate: 0 }
@@ -652,10 +663,13 @@ export class TradeJournalService {
         estimatedChargesSum: parseFloat(estimatedChargesSum.toFixed(2)),
         estimatedNetPnlSum:  parseFloat(estimatedNetPnlSum.toFixed(2)),
         avgEstimatedNetPnlPct: estimatedNetCount > 0 ? parseFloat((estimatedNetPnlPctSum / estimatedNetCount).toFixed(2)) : 0,
+        /** Win rate / average after estimated charges (the honest headline numbers). */
+        netWinRate: netAll.netWinRate,
+        avgNetPnlPct: netAll.avgNetPnlPct,
         byType: {
-          CPR:  { count: byType.CPR.length,  winRate: winRateByType(byType.CPR)  },
-          BTST: { count: byType.BTST.length, winRate: winRateByType(byType.BTST) },
-          STBT: { count: byType.STBT.length, winRate: winRateByType(byType.STBT) },
+          CPR:  { count: byType.CPR.length,  winRate: winRateByType(byType.CPR),  ...netOf('CPR')  },
+          BTST: { count: byType.BTST.length, winRate: winRateByType(byType.BTST), ...netOf('BTST') },
+          STBT: { count: byType.STBT.length, winRate: winRateByType(byType.STBT), ...netOf('STBT') },
         },
       },
     };

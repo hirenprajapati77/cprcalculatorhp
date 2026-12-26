@@ -137,6 +137,7 @@ import {
   parseIndexIntradayMetricsFromChart,
   type YahooFinanceChartResponse,
 } from './index-intraday.util';
+import { fyersIndex5mChart, fyersIndexDailyHistory } from './index-fyers-fallback';
 
 export class IndexDiscoverService {
   static resolvePreviousCompletedCandle(
@@ -536,7 +537,16 @@ export class IndexDiscoverService {
         const startDateObj = new Date(currentTime);
         startDateObj.setDate(startDateObj.getDate() - 90);
 
-        const history = await HistoricalProvider.getHistory(instrument.yahooSymbol, startDateObj, endDateObj);
+        let history = await HistoricalProvider.getHistory(instrument.yahooSymbol, startDateObj, endDateObj);
+        const liveMode = (env.HISTORICAL_MODE || 'mock').toLowerCase() === 'live';
+        if (liveMode && (!history || history.length < 15)) {
+          // Yahoo daily history missing: fall back to Fyers so the 15:10 index run is not skipped.
+          const fyersHistory = await fyersIndexDailyHistory(instrument.symbol, startDateObj, endDateObj);
+          if (fyersHistory.length >= 15) {
+            console.warn(`[IndexDiscover] ${instrument.symbol}: Yahoo daily history unavailable (${history?.length ?? 0}) — using Fyers (${fyersHistory.length} candles)`);
+            history = fyersHistory;
+          }
+        }
 
         if (!history || history.length < 15) {
           console.warn(`[IndexDiscover] ${instrument.symbol} skipped: insufficient history (${history?.length ?? 0} candles).`);
@@ -548,8 +558,15 @@ export class IndexDiscoverService {
           continue;
         }
 
-        // One Yahoo 5m fetch shared by live session + intraday VWAP/last15m.
-        const chartJson = await this.fetchYahoo5mChart(instrument.yahooSymbol);
+        // One Yahoo 5m fetch shared by live session + intraday VWAP/last15m; Fyers 5m bars when Yahoo fails.
+        let chartJson = await this.fetchYahoo5mChart(instrument.yahooSymbol);
+        if (!chartJson && liveMode) {
+          const prevClose = this.resolvePreviousCompletedCandle(history, currentTime)?.close ?? null;
+          chartJson = await fyersIndex5mChart(instrument.symbol, dateStr, prevClose);
+          console.warn(
+            `[IndexDiscover] ${instrument.symbol}: Yahoo 5m chart unavailable — ${chartJson ? 'using Fyers 5m bars' : 'Fyers 5m also unavailable'}`
+          );
+        }
         const [live, intraday] = await Promise.all([
           this.getLiveIndexSession(instrument.yahooSymbol, currentTime, chartJson),
           this.getIntradayMetrics(instrument.yahooSymbol, currentTime, chartJson),

@@ -107,12 +107,22 @@ interface JournalStats {
   winners: number;
   winRate: number;
   avgPnlPct: number;
+  /** After estimated charges (API ≥ 2026-12-26). */
+  netWinRate?: number;
+  avgNetPnlPct?: number;
   bestSignalType: 'CPR' | 'BTST' | 'STBT';
   byType: {
-    CPR:  { count: number; winRate: number };
-    BTST: { count: number; winRate: number };
-    STBT: { count: number; winRate: number };
+    CPR:  JournalTypeStats;
+    BTST: JournalTypeStats;
+    STBT: JournalTypeStats;
   };
+}
+
+interface JournalTypeStats {
+  count: number;
+  winRate: number;
+  netWinRate?: number;
+  avgNetPnlPct?: number;
 }
 
 interface ReportingResponse {
@@ -859,9 +869,9 @@ export default function JournalClient({ initialReportingData }: { initialReporti
   // ── Chart data ─────────────────────────────────────────────────────────────
 
   const winRateChartData = stats ? [
-    { name: 'CPR',  value: stats.byType.CPR.winRate,  fill: SIGNAL_COLORS.CPR  },
-    { name: 'BTST', value: stats.byType.BTST.winRate, fill: SIGNAL_COLORS.BTST },
-    { name: 'STBT', value: stats.byType.STBT.winRate, fill: SIGNAL_COLORS.STBT },
+    { name: 'CPR',  value: stats.byType.CPR.netWinRate ?? stats.byType.CPR.winRate,  fill: SIGNAL_COLORS.CPR  },
+    { name: 'BTST', value: stats.byType.BTST.netWinRate ?? stats.byType.BTST.winRate, fill: SIGNAL_COLORS.BTST },
+    { name: 'STBT', value: stats.byType.STBT.netWinRate ?? stats.byType.STBT.winRate, fill: SIGNAL_COLORS.STBT },
   ] : [];
 
   const exitTimeChartData = [
@@ -978,8 +988,10 @@ export default function JournalClient({ initialReportingData }: { initialReporti
                 {(() => {
                   const closed = (stats ? (stats.totalClosedTrades ?? stats.totalTrades) : reportingData.qualityBuckets.reduce((s, b) => s + b.count, 0)) ?? 0;
                   const wins   = reportingData.executionOutcomes.find(b => b.groupValue === 'MODEL_VALID')?.count ?? 0;
-                  const wr     = stats ? stats.winRate : (closed > 0 ? (wins / closed) * 100 : 0);
-                  const avgPnl = stats ? stats.avgPnlPct : (reportingData.qualityBuckets.reduce((s, b) => s + b.avgPnlPct * b.count, 0) / (closed || 1));
+                  // Headline numbers are NET of estimated charges when the API provides them.
+                  const wr     = stats ? (stats.netWinRate ?? stats.winRate) : (closed > 0 ? (wins / closed) * 100 : 0);
+                  const avgPnl = stats ? (stats.avgNetPnlPct ?? stats.avgPnlPct) : (reportingData.qualityBuckets.reduce((s, b) => s + b.avgPnlPct * b.count, 0) / (closed || 1));
+                  const isNet  = Boolean(stats && stats.netWinRate !== undefined);
                   const grossWin  = reportingData.executionOutcomes.filter(b => b.avgPnlPct > 0).reduce((s, b) => s + Math.abs(b.avgPnlPct) * b.count, 0);
                   const grossLoss = reportingData.executionOutcomes.filter(b => b.avgPnlPct < 0).reduce((s, b) => s + Math.abs(b.avgPnlPct) * b.count, 0);
                   const pf = grossLoss > 0 ? (grossWin / grossLoss) : (grossWin > 0 ? 999 : 0);
@@ -988,8 +1000,8 @@ export default function JournalClient({ initialReportingData }: { initialReporti
 
                   const kpis = [
                     { label: 'Closed Trades', value: String(closed), color: '#3b82f6', good: closed >= 10, neutral: closed >= 5 },
-                    { label: 'Win Rate', value: `${wr.toFixed(1)}%`, color: wr >= 55 ? '#22c55e' : wr >= 45 ? '#eab308' : '#ef4444', good: wr >= 55, neutral: wr >= 45 },
-                    { label: 'Avg PnL %', value: `${avgPnl >= 0 ? '+' : ''}${avgPnl.toFixed(2)}%`, color: avgPnl >= 0 ? '#22c55e' : '#ef4444', good: avgPnl >= 5, neutral: avgPnl >= 0 },
+                    { label: isNet ? 'Win Rate (net)' : 'Win Rate', value: `${wr.toFixed(1)}%`, color: wr >= 55 ? '#22c55e' : wr >= 45 ? '#eab308' : '#ef4444', good: wr >= 55, neutral: wr >= 45 },
+                    { label: isNet ? 'Avg Net PnL %' : 'Avg PnL %', value: `${avgPnl >= 0 ? '+' : ''}${avgPnl.toFixed(2)}%`, color: avgPnl >= 0 ? '#22c55e' : '#ef4444', good: avgPnl >= 5, neutral: avgPnl >= 0 },
                     { label: 'Profit Factor', value: pf >= 999 ? '∞' : pf.toFixed(2), color: pf >= 1.5 ? '#22c55e' : pf >= 1.0 ? '#eab308' : '#ef4444', good: pf >= 1.5, neutral: pf >= 1.0 },
                     { label: 'Expectancy', value: `${expectancy >= 0 ? '+' : ''}${expectancy.toFixed(2)}%`, color: expectancy >= 0 ? '#22c55e' : '#ef4444', good: expectancy >= 3, neutral: expectancy >= 0 },
                     { label: 'Exec Variance', value: `${variance >= 0 ? '+' : ''}${variance.toFixed(2)}%`, color: variance >= -2 ? '#22c55e' : '#ef4444', good: variance >= -2, neutral: variance >= -5 },
@@ -1158,8 +1170,10 @@ export default function JournalClient({ initialReportingData }: { initialReporti
                       </div>
                       <div className="divide-y divide-slate-800/40">
                         {(['CPR', 'BTST', 'STBT'] as const).map(sig => {
-                          const d = stats.byType[sig];
-                          if (!d || d.count === 0) return null;
+                          const raw = stats.byType[sig];
+                          if (!raw || raw.count === 0) return null;
+                          // Net-of-charges win rate when available.
+                          const d = { ...raw, winRate: raw.netWinRate ?? raw.winRate };
                           const col = SIGNAL_COLORS[sig];
                           const isBest = stats.bestSignalType === sig;
                           return (

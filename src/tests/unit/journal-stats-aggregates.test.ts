@@ -29,3 +29,19 @@ describe('TradeJournalService.getEntries full-set aggregates', () => {
     assert.ok(res.stats.estimatedNetPnlSum < 0, 'net = gross − charges');
   });
 });
+
+describe('TradeJournalService.getEntries net-of-charges headline stats', () => {
+  it('net win rate and average subtract estimated charges; per-type net stats present', async () => {
+    const { TradeJournalService } = await import('@/services/journal/trade-journal.service');
+    const res = await TradeJournalService.getEntries({ page: 1, limit: 50 });
+    // Gross: 30 winners of 60 (+10% / −10%) -> 50% win rate, 0% average.
+    assert.equal(res.stats.winRate, 50);
+    assert.equal(res.stats.avgPnlPct, 0);
+    // Net: charges make the average negative; small winners can turn into losers, never the reverse.
+    assert.ok(res.stats.avgNetPnlPct < 0, `avgNetPnlPct ${res.stats.avgNetPnlPct} must be below gross 0`);
+    assert.ok(res.stats.netWinRate <= res.stats.winRate);
+    assert.equal(res.stats.byType.BTST.count, 60);
+    assert.equal(typeof res.stats.byType.BTST.netWinRate, 'number');
+    assert.equal(res.stats.byType.BTST.avgNetPnlPct, res.stats.avgNetPnlPct);
+  });
+});

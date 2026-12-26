@@ -227,3 +227,32 @@ test('daily budget resets on a new IST day', async () => {
     else process.env.FYERS_MAX_RPD = prev;
   }
 });
+
+test('B4: daily count hydration retries until Redis is ready (PM2 restart with Redis still connecting)', async () => {
+  const { _setRedisForTesting } = await import('@/lib/redis');
+  __setFyersDailyPersistenceForTests(true);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  let fake = Date.UTC(2027, 0, 4, 4, 0); // 09:30 IST
+  Date.now = () => fake;
+  const fakeRedis = { status: 'connecting', get: async () => '1200', eval: async () => 1 };
+  _setRedisForTesting(fakeRedis as never);
+  try {
+    // Redis not ready: calls proceed, count is local only, hydration NOT marked done.
+    fake += 2_000;
+    await acquireFyersRateSlot();
+    assert.equal(getFyersDailyUsage().used, 1);
+    // Redis becomes ready; next acquire after the retry interval adopts the Redis count.
+    fakeRedis.status = 'ready';
+    fake += 6_000;
+    await acquireFyersRateSlot();
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    assert.equal(getFyersDailyUsage().used, 1200, 'adopted the higher Redis count after Redis became ready');
+  } finally {
+    Date.now = realNow;
+    _setRedisForTesting(null);
+    __setFyersDailyPersistenceForTests(false);
+    __resetFyersRateLimiterForTests();
+  }
+});

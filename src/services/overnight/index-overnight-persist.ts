@@ -235,6 +235,8 @@ export async function logIndexBtstJournalEntries(params: {
           signal.direction,
           'INDEX',
           'NO_OPTION',
+          // Why no option was suggested (e.g. OPT_ERR_THETA_EXCEEDS_TARGET) — visible in the journal.
+          suggestion.error ? `OPT_ERR_${suggestion.error}` : 'OPT_ERR_MISSING_STRIKE_OR_LTP',
           `REGIME_${regimeTrend}`,
         ]
           .filter(Boolean)
@@ -367,6 +369,8 @@ export async function logIndexStbtJournalEntries(params: {
           signal.direction,
           'INDEX',
           'NO_OPTION',
+          // Why no option was suggested (e.g. OPT_ERR_THETA_EXCEEDS_TARGET) — visible in the journal.
+          suggestion.error ? `OPT_ERR_${suggestion.error}` : 'OPT_ERR_MISSING_STRIKE_OR_LTP',
           `REGIME_${regimeTrend}`,
         ]
           .filter(Boolean)

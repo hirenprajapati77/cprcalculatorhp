@@ -264,10 +264,36 @@ async function runClaimedJob<T>(
       // Retain claim for timeout errors so the scheduler does not accumulate duplicate hanging jobs on subsequent ticks
       await completeCronRun(claimKey, retainClaim);
       console.error(`[MarketCronScheduler] ${label} timed out after ${timeoutMs}ms (claim retained to prevent overlapping retry):`, err);
+      await notifyCriticalJobFailure(label, `timed out after ${Math.round(timeoutMs / 1000)}s`);
     } else {
       await releaseCronRun(claimKey);
       console.error(`[MarketCronScheduler] ${label} failed:`, err);
+      await notifyCriticalJobFailure(label, err instanceof Error ? err.message : String(err));
     }
+  }
+}
+
+/** Jobs whose failure means a missed signal or report; the owner gets one Telegram note per job per day. */
+export const CRITICAL_JOB_LABELS = new Set(['btst-alert', 'btst-journal', 'market-tools-watch', 'watch-trigger', 'cpr-scan']);
+const criticalFailureNotified = new Set<string>();
+
+export async function notifyCriticalJobFailure(label: string, detail: string, now: Date = new Date()): Promise<boolean> {
+  if (!CRITICAL_JOB_LABELS.has(label)) return false;
+  const key = `${getISTTime(now).dateString}:${label}`;
+  if (criticalFailureNotified.has(key)) return false;
+  criticalFailureNotified.add(key);
+  if (criticalFailureNotified.size > 500) criticalFailureNotified.clear();
+  try {
+    const { TelegramService, escapeTelegramHtml } = await import('@/services/alert/telegram.service');
+    const res = await TelegramService.sendMessage(
+      `🚨 <b>SYSTEM JOB FAILED</b>: <code>${escapeTelegramHtml(label)}</code>\n\n` +
+        `${escapeTelegramHtml(detail.slice(0, 300))}\n\n` +
+        `<i>It will retry on the next tick where possible. Check: pm2 logs cpr-platform --lines 300 --nostream | grep ${escapeTelegramHtml(label)}</i>`
+    );
+    return res.ok;
+  } catch (alertErr) {
+    console.error('[MarketCronScheduler] failed to send job-failure alert:', alertErr);
+    return false;
   }
 }
 
@@ -279,10 +305,10 @@ function summarizeResult(result: unknown): string {
   if (typeof r.success === 'boolean') parts.push(`success=${r.success}`);
   if (typeof r.deliveryStatus === 'string') parts.push(`deliveryStatus=${r.deliveryStatus}`);
   if (typeof r.reportId === 'string') parts.push(`reportId=${r.reportId}`);
-  if (typeof r.pending === 'number') parts.push(`watch pending=${r.pending} triggered=${String(r.triggered)} expired=${String(r.expired)}`);
+  if (typeof r.pending === 'number') parts.push(`watch pending=${r.pending} triggered=${String(r.triggered)} expired=${String(r.expired)} resent=${String(r.resent)} summary=${String(r.summarySent)}`);
   if (typeof r.count === 'number') parts.push(`count=${r.count}`);
   if (typeof r.universe === 'string') parts.push(`universe=${r.universe}`);
-  if (typeof r.count === 'number') parts.push(`fno=${r.count} +${String(r.added)} -${String(r.removed)}`);
+  if (typeof r.count === 'number' && typeof r.added === 'number') parts.push(`fno +${String(r.added)} -${String(r.removed)}`);
   if (typeof r.warmed === 'number') parts.push(`warmed=${r.warmed}/${String(r.total)} cached=${String(r.alreadyCached)} failed=${String(r.failed)}`);
   if (Array.isArray(r.logged)) parts.push(`logged=${r.logged.length}`);
   if (Array.isArray(r.skipped)) parts.push(`skipped=${r.skipped.length}`);
@@ -372,9 +398,10 @@ export function startMarketCronScheduler(): void {
         );
       }
 
-      // 09:20–15:10 IST — Market Tools next-day BUY triggers (one claim per 5-minute bucket; after 15:00 the
-      // remaining triggers expire and the day summary is sent). Respects MARKET_TOOLS_TRIGGERS.
-      if (istTime.totalMinutes >= 9 * 60 + 20 && istTime.totalMinutes <= 15 * 60 + 10) {
+      // 09:20–15:30 IST — Market Tools next-day BUY triggers (one claim per 5-minute bucket). After 15:00 the
+      // remaining triggers expire and the day summary is sent; 15:00–15:30 buckets retry a failed summary.
+      // Respects MARKET_TOOLS_TRIGGERS.
+      if (istTime.totalMinutes >= 9 * 60 + 20 && istTime.totalMinutes <= 15 * 60 + 30) {
         const bucket = Math.floor(istTime.totalMinutes / 5);
         await runClaimedJob(
           `watch-trigger:${dateKey}:${bucket}`,
@@ -383,6 +410,12 @@ export function startMarketCronScheduler(): void {
           true,
           60_000
         );
+      }
+
+      // 08:15 IST — early Fyers login check so there is time to reconnect before the 08:40 warm-up
+      // (24 Dec 2026: a late login left the open on Yahoo data until ~11:15). The 09:00 check stays.
+      if (istTime.hour === 8 && istTime.minute >= 15 && istTime.minute <= 19) {
+        await runClaimedJob(`fyers-session-check-early:${dateKey}`, () => checkFyersSession(now), 'fyers-session-check-early');
       }
 
       // 08:20–08:34 IST — refresh the NSE F&O stock list (SEBI/NSE add and remove stocks during the month).

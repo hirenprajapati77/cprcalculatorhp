@@ -546,6 +546,7 @@ model WatchTrigger {
   triggeredAt   DateTime?
   triggerLtp    Float?
   alertSent     Boolean   @default(false)
+  summarySent   Boolean   @default(false) // day summary delivered (retried until true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
