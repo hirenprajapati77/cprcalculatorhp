@@ -19,7 +19,7 @@
  * A refused call returns `false`; callers treat it like a Fyers failure (Yahoo fallback / skip). The count is
  * mirrored to Redis (best effort) so a PM2 restart mid-day does not reset it.
  */
-import { cache } from '@/lib/redis';
+import { cache, isRedisAvailable } from '@/lib/redis';
 import { getISTDateString } from '@/lib/market-hours';
 
 const DEFAULT_FYERS_MAX_RPS = 4;
@@ -90,21 +90,40 @@ const dailyRedisKey = (day: string) => `fyers:data-calls:${day}`;
 
 function rollDay(now: number): void {
   const d = getISTDateString(new Date(now));
-  if (d === dayKey) return;
-  dayKey = d;
-  dayCount = 0;
-  dayRefused = 0;
-  if (persistDaily && hydratedDay !== d) {
-    hydratedDay = d;
-    // Adopt a higher count recorded before a restart (best effort; never blocks a call).
-    void cache
-      .get(dailyRedisKey(d))
-      .then((v) => {
-        const n = v === null || v === undefined ? NaN : Number(v);
-        if (dayKey === d && Number.isFinite(n) && n > dayCount) dayCount = n;
-      })
-      .catch(() => undefined);
+  if (d !== dayKey) {
+    dayKey = d;
+    dayCount = 0;
+    dayRefused = 0;
   }
+  maybeHydrateFromRedis(d, now);
+}
+
+let hydrateInFlight = false;
+let lastHydrateAttemptMs = 0;
+const HYDRATE_RETRY_MS = 5_000;
+
+/**
+ * Adopts a higher count recorded in Redis (e.g. before a PM2 restart). Marked done only after a real Redis
+ * read; while Redis is not ready yet (lazy connect at boot) it is retried every few seconds instead of being
+ * skipped for the rest of the day. Never blocks a call.
+ */
+function maybeHydrateFromRedis(d: string, now: number): void {
+  if (!persistDaily || hydratedDay === d || hydrateInFlight) return;
+  if (now - lastHydrateAttemptMs < HYDRATE_RETRY_MS) return;
+  lastHydrateAttemptMs = now;
+  if (!isRedisAvailable()) return;
+  hydrateInFlight = true;
+  void cache
+    .get(dailyRedisKey(d))
+    .then((v) => {
+      const n = v === null || v === undefined ? NaN : Number(v);
+      if (dayKey === d && Number.isFinite(n) && n > dayCount) dayCount = n;
+      hydratedDay = d;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      hydrateInFlight = false;
+    });
 }
 
 /** Calls granted / refused today (IST) and the daily budget — for logs and health. */
@@ -133,7 +152,7 @@ export async function acquireFyersRateSlot(
   const rpm = getFyersMaxRpm();
   const minIntervalMs = Math.ceil(1000 / rps);
 
-  // Daily budget: optional calls stop at 80%, essential calls at 100%.
+  // Daily budget: optional calls stop at 80%, essential at 92%, reserved at 100%.
   rollDay(Date.now());
   const rpd = getFyersMaxRpd();
   const dayCap =
@@ -191,6 +210,8 @@ export function __resetFyersRateLimiterForTests(): void {
   dayCount = 0;
   dayRefused = 0;
   hydratedDay = '';
+  hydrateInFlight = false;
+  lastHydrateAttemptMs = 0;
 }
 
 /**

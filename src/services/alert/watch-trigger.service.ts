@@ -26,6 +26,7 @@ import {
 import {
   BUY_ZONE_PCT,
   SWING_HOLD_SESSIONS,
+  LAST_TRIGGER_MINUTE,
   buildTriggerLevels,
   evaluateTrigger,
   formatInr,
@@ -46,10 +47,8 @@ export class WatchTriggerService {
   /** Data access seam (tests swap this; production uses Prisma). */
   static store = () => prisma.watchTrigger;
 
-  /** Saves one PENDING trigger per watchlist stock (idempotent per scanDate+symbol). */
-  static async saveFromWatchlist(scanDate: string, sessionDate: string, candidates: WatchCandidate[]): Promise<number> {
-    if (mode() === 'off' || candidates.length === 0) return 0;
-    const symbols = [...new Set(candidates.map((c) => c.symbol.trim().toUpperCase()))];
+  /** Signal-day bars seam (tests swap this; production reads DailyOhlcv). */
+  static loadSignalDayBars = async (scanDate: string, symbols: string[]): Promise<Map<string, { high: number; low: number }>> => {
     const bars = await prisma.dailyOhlcv.findMany({
       where: { date: scanDate, symbol: { in: symbols }, series: { in: ['EQ', 'BE'] } },
       select: { symbol: true, high: true, low: true, series: true },
@@ -58,21 +57,35 @@ export class WatchTriggerService {
     for (const b of bars) {
       if (!bySymbol.has(b.symbol) || b.series === 'EQ') bySymbol.set(b.symbol, { high: b.high, low: b.low });
     }
+    return bySymbol;
+  };
+
+  /**
+   * Saves one PENDING trigger per watchlist stock (idempotent per scanDate+symbol). An existing row is never
+   * overwritten (alerts may already have gone out) — except a NO_DATA row, which is filled in once the
+   * signal-day bar exists.
+   */
+  static async saveFromWatchlist(scanDate: string, sessionDate: string, candidates: WatchCandidate[]): Promise<number> {
+    if (mode() === 'off' || candidates.length === 0) return 0;
+    const symbols = [...new Set(candidates.map((c) => c.symbol.trim().toUpperCase()))];
+    const bySymbol = await this.loadSignalDayBars(scanDate, symbols);
     let saved = 0;
     for (const c of candidates) {
       const symbol = c.symbol.trim().toUpperCase();
       const bar = bySymbol.get(symbol);
       const levels = bar ? buildTriggerLevels(bar.high, bar.low) : null;
       const base = { scanDate, sessionDate, symbol, module: c.module, sector: c.sector };
-      const data = levels
-        ? { ...base, ...levels, status: 'PENDING' }
-        : { ...base, triggerPrice: 0, stopPrice: 0, riskPct: 0, stopCapped: false, buyZoneHigh: 0, status: 'NO_DATA' };
       try {
-        await this.store().upsert({
-          where: { scanDate_symbol: { scanDate, symbol } },
-          create: data,
-          update: {}, // never overwrite a trigger once created (alerts may already have gone out)
-        });
+        const existing = await this.store().findUnique({ where: { scanDate_symbol: { scanDate, symbol } } });
+        if (!existing) {
+          await this.store().create({
+            data: levels
+              ? { ...base, ...levels, status: 'PENDING' }
+              : { ...base, triggerPrice: 0, stopPrice: 0, riskPct: 0, stopCapped: false, buyZoneHigh: 0, status: 'NO_DATA' },
+          });
+        } else if (existing.status === 'NO_DATA' && levels) {
+          await this.store().update({ where: { id: existing.id }, data: { ...levels, status: 'PENDING' } });
+        }
         saved++;
       } catch (err) {
         console.warn(`[WatchTrigger] save failed for ${symbol}:`, err instanceof Error ? err.message : err);
@@ -80,6 +93,27 @@ export class WatchTriggerService {
     }
     console.log(`[WatchTrigger] saved ${saved} trigger(s) for session ${sessionDate} (scan ${scanDate}, mode=${mode()})`);
     return saved;
+  }
+
+  /** Fills NO_DATA rows for a session once their signal-day bar exists (status -> PENDING). */
+  static async refillNoData(sessionDate: string): Promise<number> {
+    const rows = await this.store().findMany({ where: { sessionDate, status: 'NO_DATA' } });
+    if (rows.length === 0) return 0;
+    let filled = 0;
+    const byScan = new Map<string, typeof rows>();
+    for (const r of rows) byScan.set(r.scanDate, [...(byScan.get(r.scanDate) ?? []), r]);
+    for (const [scanDate, list] of byScan) {
+      const bars = await this.loadSignalDayBars(scanDate, list.map((r) => r.symbol));
+      for (const r of list) {
+        const bar = bars.get(r.symbol);
+        const levels = bar ? buildTriggerLevels(bar.high, bar.low) : null;
+        if (!levels) continue;
+        const res = await this.store().updateMany({ where: { id: r.id, status: 'NO_DATA' }, data: { ...levels, status: 'PENDING' } });
+        filled += res.count;
+      }
+    }
+    if (filled > 0) console.log(`[WatchTrigger] filled ${filled} NO_DATA trigger(s) for session ${sessionDate}`);
+    return filled;
   }
 
   /** Live LTP for NSE equities from Fyers (null map entry = no fresh quote). */
@@ -109,21 +143,43 @@ export class WatchTriggerService {
     return out;
   }
 
-  /** One scan: BUY alerts for fresh breaks; after 15:00 expire the rest and send the day summary. */
+  /**
+   * One scan:
+   *  - expire PENDING rows left over from past sessions (no scan ran after 15:00 that day)
+   *  - fill NO_DATA rows whose signal-day bar now exists
+   *  - BUY alert for fresh breaks; re-send alerts that failed earlier while price is still in the buy zone
+   *  - after 15:00: expire the rest and send the day summary once (retried until delivered)
+   */
   static async checkPendingTriggers(now: Date = new Date()): Promise<{
     success: boolean;
     pending: number;
     triggered: number;
     expired: number;
+    resent: number;
+    summarySent: boolean;
   }> {
-    if (mode() === 'off') return { success: true, pending: 0, triggered: 0, expired: 0 };
+    const empty = { success: true, pending: 0, triggered: 0, expired: 0, resent: 0, summarySent: false };
+    if (mode() === 'off') return empty;
     const ist = getISTTime(now);
-    const pending = await this.store().findMany({ where: { sessionDate: ist.dateString, status: 'PENDING' } });
-    if (pending.length === 0) return { success: true, pending: 0, triggered: 0, expired: 0 };
+    const today = ist.dateString;
+    const afterClose = ist.totalMinutes > LAST_TRIGGER_MINUTE;
 
-    const ltps = await this.fetchLtps(pending.map((p) => p.symbol));
+    await this.store().updateMany({ where: { sessionDate: { lt: today }, status: 'PENDING' }, data: { status: 'EXPIRED' } });
+    if (!afterClose) await this.refillNoData(today);
+
+    const pending = await this.store().findMany({ where: { sessionDate: today, status: 'PENDING' } });
+    const undelivered =
+      mode() === 'live' && !afterClose
+        ? await this.store().findMany({ where: { sessionDate: today, status: 'TRIGGERED', alertSent: false } })
+        : [];
+
+    // After 15:00 no quote is needed: everything left simply expires.
+    const symbols = afterClose ? [] : [...new Set([...pending, ...undelivered].map((p) => p.symbol))];
+    const ltps = symbols.length > 0 ? await this.fetchLtps(symbols) : new Map<string, { lp: number; open?: number }>();
     let triggered = 0;
     let expired = 0;
+    let resent = 0;
+
     for (const p of pending) {
       const q = ltps.get(p.symbol);
       const decision = evaluateTrigger({
@@ -151,15 +207,34 @@ export class WatchTriggerService {
       if (claimed.count === 0) continue;
       triggered++;
       console.info('[WatchTriggerFired] ' + JSON.stringify({ symbol: p.symbol, session: p.sessionDate, ltp: decision.price, trigger: p.triggerPrice, stop: p.stopPrice, module: p.module, mode: mode() }));
-      if (mode() === 'live') {
-        const msg = this.formatBuyMessage({ ...p, triggerLtp: decision.price }, now);
-        const { TelegramService } = await import('./telegram.service');
-        const sent = await TelegramService.sendRawMessage(msg);
-        if (sent.ok) await this.store().update({ where: { id: p.id }, data: { alertSent: true } });
-      }
+      if (mode() === 'live') await this.deliverBuyAlert({ ...p, triggerLtp: decision.price }, now);
     }
-    if (expired > 0) await this.sendDaySummary(ist.dateString);
-    return { success: true, pending: pending.length, triggered, expired };
+
+    // Earlier alerts whose Telegram delivery failed: re-send only while the setup is still valid.
+    for (const u of undelivered) {
+      const q = ltps.get(u.symbol);
+      const decision = evaluateTrigger({ ltp: q?.lp ?? null, triggerPrice: u.triggerPrice, buyZoneHigh: u.buyZoneHigh, minute: ist.totalMinutes });
+      if (decision.action !== 'TRIGGER') continue;
+      if (await this.deliverBuyAlert({ ...u, triggerLtp: decision.price }, now)) resent++;
+    }
+
+    const summarySent = afterClose ? await this.sendDaySummary(today) : false;
+    return { success: true, pending: pending.length, triggered, expired, resent, summarySent };
+  }
+
+  /** Sends one BUY alert and records delivery. Returns true when Telegram accepted it. */
+  private static async deliverBuyAlert(
+    p: { id: string; symbol: string; sector: string; module: string; triggerPrice: number; buyZoneHigh: number; stopPrice: number; riskPct: number; stopCapped: boolean; triggerLtp: number },
+    now: Date
+  ): Promise<boolean> {
+    const { TelegramService } = await import('./telegram.service');
+    const sent = await TelegramService.sendRawMessage(this.formatBuyMessage(p, now));
+    if (!sent.ok) {
+      console.warn(`[WatchTrigger] BUY alert for ${p.symbol} not delivered (${sent.reason ?? 'unknown'}); will retry while in the buy zone`);
+      return false;
+    }
+    await this.store().update({ where: { id: p.id }, data: { alertSent: true } });
+    return true;
   }
 
   static formatBuyMessage(
@@ -184,24 +259,38 @@ export class WatchTriggerService {
     );
   }
 
-  static async sendDaySummary(sessionDate: string): Promise<void> {
+  /**
+   * Day summary, once per session after 15:00 and only when nothing is still PENDING. Delivery is recorded on
+   * the rows (summarySent), so a failed send is retried on the next scan.
+   */
+  static async sendDaySummary(sessionDate: string): Promise<boolean> {
     const rows = await this.store().findMany({ where: { sessionDate }, orderBy: { symbol: 'asc' } });
-    if (rows.length === 0) return;
+    if (rows.length === 0 || rows.every((r) => r.summarySent)) return false;
+    if (rows.some((r) => r.status === 'PENDING')) return false;
     const hit = rows.filter((r) => r.status === 'TRIGGERED');
     const missed = rows.filter((r) => r.status === 'EXPIRED');
     const chased = missed.filter((r) => r.sawAboveZone);
     const line = (r: (typeof rows)[number]) =>
       r.status === 'TRIGGERED'
-        ? `• ${r.symbol} ✅ ${formatInr(r.triggerLtp ?? r.triggerPrice)} (stop ${formatInr(r.stopPrice)})`
-        : `• ${r.symbol} — ${r.sawAboveZone ? 'ran above the buy zone (not chased)' : `did not break ${formatInr(r.triggerPrice)}`}`;
+        ? `• ${r.symbol} ✅ ${formatInr(r.triggerLtp ?? r.triggerPrice)} (stop ${formatInr(r.stopPrice)})${r.alertSent ? '' : ' — alert not delivered'}`
+        : r.status === 'NO_DATA'
+          ? `• ${r.symbol} — no signal-day data`
+          : `• ${r.symbol} — ${r.sawAboveZone ? 'ran above the buy zone (not chased)' : `did not break ${formatInr(r.triggerPrice)}`}`;
     console.log(`[WatchTrigger] ${sessionDate}: ${hit.length} triggered, ${missed.length} not (${chased.length} ran above zone)`);
-    if (mode() !== 'live') return;
-    const msg =
-      `📋 <b>WATCHLIST TRIGGERS — ${sessionDate}</b>\n\n` +
-      `Triggered: <b>${hit.length}</b> of ${rows.length}\n` +
-      rows.map(line).join('\n') +
-      `\n\n<i>Untriggered stocks are dropped; tonight's watchlist sets new triggers.</i>`;
-    const { TelegramService } = await import('./telegram.service');
-    await TelegramService.sendRawMessage(msg.replace(/&(?!amp;|lt;|gt;)/g, '&amp;'));
+    if (mode() === 'live') {
+      const msg =
+        `📋 <b>WATCHLIST TRIGGERS — ${sessionDate}</b>\n\n` +
+        `Triggered: <b>${hit.length}</b> of ${rows.length}\n` +
+        rows.map(line).join('\n') +
+        `\n\n<i>Untriggered stocks are dropped; tonight's watchlist sets new triggers.</i>`;
+      const { TelegramService } = await import('./telegram.service');
+      const res = await TelegramService.sendRawMessage(msg.replace(/&(?!amp;|lt;|gt;)/g, '&amp;'));
+      if (!res.ok) {
+        console.warn(`[WatchTrigger] day summary not delivered (${res.reason ?? 'unknown'}); will retry`);
+        return false;
+      }
+    }
+    await this.store().updateMany({ where: { sessionDate }, data: { summarySent: true } });
+    return mode() === 'live';
   }
 }
