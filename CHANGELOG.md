@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added, Fixed & Hardened — 23–26 Dec: 15m Rotation, Holiday Gap Gate, Fyers Daily Budget, Swing BUY Triggers, Watch-Only Alerts, Golden Days & Index Fallback (PRs #436–#441)
+
+- **15m Rotation & Weekend/Holiday Gap Gate (`PRs #436, #437, #438`):**
+  - **PR #436 (`be4406aa`), PR #437 (`6b052e38`):** Added cross-scan rotation for optional 15m Fyers enrichment (`fyers15mRotationServed`), preventing tail-symbol starvation; avoided resetting rotation when unserved symbols were refused optional slots (`fyers15mUnservedRefusedThisScan`).
+  - **PR #438 (`a2ba1dec`):** Generalized the Friday gate to `isWeekendGapDay(date)` (`>= 3` calendar-day gap to next trading day, e.g. Thu before a Fri holiday) across `overnight.service.ts` and `index-discover.service.ts`.
+- **Release 2026-12-26 Part 1 (`PR #439`, `c391e6d1`):**
+  - Added Fyers daily request cap (`FYERS_MAX_RPD=4600`, reserving last 8% for `15:10` BTST/STBT & NIFTY regime), `08:40–08:57` pre-open daily-history warm-up, 5-min status cache, live Market Regime card, honest High Conviction count, and `qualityReasons` + `[OvernightQualityHold]` logging.
+  - Added read-only 8-candidate ORB/CPR backtest script (`scripts/validation/intraday-candidates-server.ts`), breakout alert CMP/RR/WATCH ONLY context, daily NSE F&O universe refresh persisted in Postgres (`AppSettings.fnoSymbols`), sector fixes, and Market Tools next-day **BUY TRIGGER** swing alerts + `15:00` summary (`WatchTrigger` table).
+- **Release 2026-12-26 Part 2 (`PR #440`, `6b8ad3e6`):**
+  - Routed intraday CPR breakout alerts to personal chat only (`BREAKOUT_ALERTS=watch`, labelled `"WATCH ONLY — no tested edge"`).
+  - Added index BTST/STBT Fyers backup at `15:10`, `OPT_ERR_*` journal reason, `08:15` Fyers login check, key job failure Telegram alerts, net **Win Rate (net)** / **Avg Net PnL %** Journal KPIs, golden-days regression test (`742` real NSE decisions checked in CI), and `WatchTrigger` audit fixes **B1–B5** (`WatchTrigger.summarySent`, final `15:00` check, `NO_DATA` handling).
+- **Index Fallback & Trigger/Warm-up Hardening (`PR #441`):**
+  - Added Fyers fallback when Yahoo throws at `15:10` (and optional-priority fallback for on-demand intraday index screen), race-safe concurrent watchlist trigger saves, exact `15:00` cutoff bar close check, and up to 3 warm-up retries per failed symbol.
+
 ### Fixed & Added — 22 Dec: Overnight Fyers Fallback Limiter, 280s Cold-Scan Timeout & 2027 Holiday Calendar (PRs #433–#434)
 
 - **Overnight Fallback & Cold-Scan Hardening (`PR #433`):**
