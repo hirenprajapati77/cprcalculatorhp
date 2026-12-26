@@ -255,3 +255,35 @@ test('new B1: NO_DATA rows are reported separately and not counted as watched (n
     assert.doesNotMatch(summary, /₹0\.00/);
   });
 });
+
+test('B3: a concurrent save that hits the unique key is treated as existing (row kept, NO_DATA still filled)', async () => {
+  const rows: Row[] = [];
+  const bars: Record<string, { high: number; low: number }> = { AAA: { high: 120, low: 116 } };
+  await withHarness(rows, {}, () => true, async () => {
+    const store = WatchTriggerService.store() as unknown as { create: (a: unknown) => Promise<unknown> };
+    const realCreate = store.create;
+    const origStore = WatchTriggerService.store;
+    // Simulate the other process inserting a NO_DATA row between our findUnique and create.
+    WatchTriggerService.store = (() => ({
+      ...origStore(),
+      create: async () => {
+        rows.push(row({ id: 'other', symbol: 'AAA', status: 'NO_DATA', triggerPrice: 0, buyZoneHigh: 0, stopPrice: 0 }));
+        const e = new Error('Unique constraint failed') as Error & { code: string };
+        e.code = 'P2002';
+        throw e;
+      },
+    })) as unknown as typeof WatchTriggerService.store;
+    try {
+      const saved = await WatchTriggerService.saveFromWatchlist('2026-12-28', '2026-12-29', [
+        { symbol: 'AAA', module: 'MOMENTUM', sector: 'IT' },
+      ] as unknown as Parameters<typeof WatchTriggerService.saveFromWatchlist>[2]);
+      assert.equal(saved, 1);
+      assert.equal(rows.length, 1, 'still exactly one row');
+      assert.equal(rows[0]!.status, 'PENDING', 'NO_DATA row filled with levels');
+      assert.equal(rows[0]!.triggerPrice, 120);
+    } finally {
+      WatchTriggerService.store = origStore;
+      void realCreate;
+    }
+  }, bars);
+});

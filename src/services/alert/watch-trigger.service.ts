@@ -76,15 +76,23 @@ export class WatchTriggerService {
       const levels = bar ? buildTriggerLevels(bar.high, bar.low) : null;
       const base = { scanDate, sessionDate, symbol, module: c.module, sector: c.sector };
       try {
-        const existing = await this.store().findUnique({ where: { scanDate_symbol: { scanDate, symbol } } });
+        let existing = await this.store().findUnique({ where: { scanDate_symbol: { scanDate, symbol } } });
         if (!existing) {
-          await this.store().create({
-            data: levels
-              ? { ...base, ...levels, status: 'PENDING' }
-              : { ...base, triggerPrice: 0, stopPrice: 0, riskPct: 0, stopCapped: false, buyZoneHigh: 0, status: 'NO_DATA' },
-          });
-        } else if (existing.status === 'NO_DATA' && levels) {
-          await this.store().update({ where: { id: existing.id }, data: { ...levels, status: 'PENDING' } });
+          try {
+            await this.store().create({
+              data: levels
+                ? { ...base, ...levels, status: 'PENDING' }
+                : { ...base, triggerPrice: 0, stopPrice: 0, riskPct: 0, stopCapped: false, buyZoneHigh: 0, status: 'NO_DATA' },
+            });
+          } catch (createErr) {
+            // A concurrent save (e.g. cron route + scheduler) created the row first: the unique key guarantees
+            // one trigger per stock, so treat it as existing instead of skipping it.
+            if ((createErr as { code?: string }).code !== 'P2002') throw createErr;
+            existing = await this.store().findUnique({ where: { scanDate_symbol: { scanDate, symbol } } });
+          }
+        }
+        if (existing && existing.status === 'NO_DATA' && levels) {
+          await this.store().updateMany({ where: { id: existing.id, status: 'NO_DATA' }, data: { ...levels, status: 'PENDING' } });
         }
         saved++;
       } catch (err) {

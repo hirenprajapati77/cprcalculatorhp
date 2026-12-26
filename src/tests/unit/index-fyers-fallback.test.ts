@@ -89,3 +89,28 @@ test('critical job failure alert: once per job per day, ignores non-critical job
     TelegramService.sendMessage = orig;
   }
 });
+
+test('B1: Yahoo history that THROWS returns null in live mode (so the Fyers fallback runs); mock mode rethrows', async () => {
+  const { HistoricalProvider } = await import('../../services/backtest/historical.provider');
+  const orig = HistoricalProvider.getHistory;
+  HistoricalProvider.getHistory = async () => {
+    throw new Error('Live fetch HTTP 429');
+  };
+  try {
+    const r = await IndexDiscoverService.loadYahooHistory('^NSEI', new Date(), new Date(), true);
+    assert.equal(r, null);
+    await assert.rejects(() => IndexDiscoverService.loadYahooHistory('^NSEI', new Date(), new Date(), false), /429/);
+  } finally {
+    HistoricalProvider.getHistory = orig;
+  }
+});
+
+test('B1: discover source routes Yahoo history through loadYahooHistory in both the 15:10 and intraday paths', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(require.resolve('../../services/overnight/index-discover.service.ts'), 'utf8');
+  // No direct index HistoricalProvider.getHistory call may remain (it throws on Yahoo failure). VIX has its own try/catch.
+  const direct = src.split('\n').filter((l) => l.includes('HistoricalProvider.getHistory(') && !l.includes('return await') && !l.includes('^INDIAVIX'));
+  assert.deepEqual(direct, []);
+  assert.equal((src.match(/this\.loadYahooHistory\(/g) ?? []).length, 2);
+  assert.match(src, /fyersIndex5mChart\(instrument\.symbol, dateStr, prevClose, 'optional'\)/);
+});
