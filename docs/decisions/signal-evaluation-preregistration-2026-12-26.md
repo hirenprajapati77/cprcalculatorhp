@@ -1,7 +1,8 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Proposed. Needs owner approval **before** any analysis below is run.
-- **Owner approval:** _not yet given_ (Hiren — write the date and "approved" here, or reply in the PR).
+- **Status:** Approved. Fixed for the duration of the evaluation.
+- **Owner approval:** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST). §11 choices: defaults, with programme-wide error control.
+- **Forward evidence (Track B) starts:** signals dated **2026-12-28** (the first NSE session after approval) onwards.
 - **Changes nothing live.** No scoring, threshold, entry, stop, target or order change. Any change that this
   evaluation recommends needs its own separate owner approval (standing rule; see also AGENTS.md pitfall #1 for the score path).
 
