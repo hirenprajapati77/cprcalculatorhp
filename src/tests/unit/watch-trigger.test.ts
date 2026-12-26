@@ -217,3 +217,41 @@ test('B5: NO_DATA triggers are filled when the signal-day bar appears (on save a
     assert.equal(rows.find((x) => x.symbol === 'AAA')!.triggerPrice, 120);
   }, bars);
 });
+
+test('new B3: delayed first scan after 15:00 still does one final price check before expiring', async () => {
+  // Last scan ran at 14:50 (price below trigger); the 14:55 bucket was skipped; next scan runs at 15:03.
+  const rows = [row({ id: 'a', symbol: 'AAA' }), row({ id: 'b', symbol: 'BBB' }), row({ id: 'c', symbol: 'CCC' })];
+  const ltps: Record<string, number> = { AAA: 99, BBB: 99, CCC: 99 };
+  await withHarness(rows, ltps, () => true, async (sent) => {
+    await WatchTriggerService.checkPendingTriggers(at(14, 50));
+    assert.ok(rows.every((r) => r.status === 'PENDING'));
+    ltps.AAA = 101; // broke into the buy zone around 14:57
+    ltps.CCC = 104; // ran above the zone
+    const r = await WatchTriggerService.checkPendingTriggers(at(15, 3));
+    assert.equal(r.triggered, 1, 'AAA triggered on the final check');
+    assert.equal(rows[0]!.status, 'TRIGGERED');
+    assert.equal(rows[1]!.status, 'EXPIRED');
+    assert.equal(rows[2]!.status, 'EXPIRED');
+    assert.equal(rows[2]!.sawAboveZone, true);
+    assert.equal(sent.filter((m) => m.includes('BUY TRIGGER') && m.includes('AAA')).length, 1);
+    // Only one final check: a later scan does nothing new.
+    ltps.BBB = 101;
+    const r2 = await WatchTriggerService.checkPendingTriggers(at(15, 8));
+    assert.equal(r2.triggered, 0);
+  });
+});
+
+test('new B1: NO_DATA rows are reported separately and not counted as watched (no ₹0.00 text)', async () => {
+  const rows = [
+    row({ id: 'a', symbol: 'AAA', status: 'TRIGGERED', alertSent: true, triggerLtp: 101 }),
+    row({ id: 'b', symbol: 'BBB', status: 'EXPIRED' }),
+    row({ id: 'n', symbol: 'NNN', status: 'NO_DATA', triggerPrice: 0, buyZoneHigh: 0, stopPrice: 0 }),
+  ];
+  await withHarness(rows, {}, () => true, async (sent) => {
+    await WatchTriggerService.checkPendingTriggers(at(15, 5));
+    const summary = sent.find((m) => m.includes('WATCHLIST TRIGGERS'))!;
+    assert.match(summary, /Triggered: <b>1<\/b> of 2 \(1 not watched: no signal-day data\)/);
+    assert.match(summary, /NNN — no signal-day data/);
+    assert.doesNotMatch(summary, /₹0\.00/);
+  });
+});

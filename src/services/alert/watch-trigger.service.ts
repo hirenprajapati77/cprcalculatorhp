@@ -3,7 +3,7 @@
  *
  *   19:30-21:30 IST  nightly watchlist sent -> saveFromWatchlist(): one PENDING WatchTrigger per stock
  *   09:20-15:00 IST  checkPendingTriggers() every 5 min: one Fyers quotes call per <=50 stocks; BUY alert on break
- *   after 15:00      remaining PENDING -> EXPIRED, one summary message
+ *   after 15:00      one final price check for remaining PENDING, then EXPIRED; one day summary (retried)
  *
  * MARKET_TOOLS_TRIGGERS: 'live' (Telegram) | 'shadow' (record + log only) | 'off'.
  * No orders are ever placed. Durable state lives in Postgres (WatchTrigger).
@@ -173,8 +173,9 @@ export class WatchTriggerService {
         ? await this.store().findMany({ where: { sessionDate: today, status: 'TRIGGERED', alertSent: false } })
         : [];
 
-    // After 15:00 no quote is needed: everything left simply expires.
-    const symbols = afterClose ? [] : [...new Set([...pending, ...undelivered].map((p) => p.symbol))];
+    // After 15:00 the remaining PENDING rows get ONE final price check (the scheduler may have skipped the
+    // 14:55 bucket, so the last check could be minutes old) and are then expired in the same scan.
+    const symbols = [...new Set([...pending, ...undelivered].map((p) => p.symbol))];
     const ltps = symbols.length > 0 ? await this.fetchLtps(symbols) : new Map<string, { lp: number; open?: number }>();
     let triggered = 0;
     let expired = 0;
@@ -186,9 +187,13 @@ export class WatchTriggerService {
         ltp: q?.lp ?? null,
         triggerPrice: p.triggerPrice,
         buyZoneHigh: p.buyZoneHigh,
-        minute: ist.totalMinutes,
+        // Final check after 15:00 is evaluated as of the 15:00 cutoff.
+        minute: afterClose ? LAST_TRIGGER_MINUTE : ist.totalMinutes,
       });
-      if (decision.action === 'EXPIRE') {
+      if (decision.action === 'EXPIRE' || (afterClose && decision.action === 'WAIT')) {
+        if (afterClose && decision.action === 'WAIT' && decision.note === 'ABOVE_ZONE') {
+          await this.store().update({ where: { id: p.id }, data: { sawAboveZone: true } });
+        }
         await this.store().update({ where: { id: p.id }, data: { status: 'EXPIRED' } });
         expired++;
         continue;
@@ -268,6 +273,8 @@ export class WatchTriggerService {
     if (rows.length === 0 || rows.every((r) => r.summarySent)) return false;
     if (rows.some((r) => r.status === 'PENDING')) return false;
     const hit = rows.filter((r) => r.status === 'TRIGGERED');
+    const noData = rows.filter((r) => r.status === 'NO_DATA');
+    const watched = rows.length - noData.length;
     const missed = rows.filter((r) => r.status === 'EXPIRED');
     const chased = missed.filter((r) => r.sawAboveZone);
     const line = (r: (typeof rows)[number]) =>
@@ -280,7 +287,9 @@ export class WatchTriggerService {
     if (mode() === 'live') {
       const msg =
         `📋 <b>WATCHLIST TRIGGERS — ${sessionDate}</b>\n\n` +
-        `Triggered: <b>${hit.length}</b> of ${rows.length}\n` +
+        `Triggered: <b>${hit.length}</b> of ${watched}` +
+        (noData.length ? ` (${noData.length} not watched: no signal-day data)` : '') +
+        `\n` +
         rows.map(line).join('\n') +
         `\n\n<i>Untriggered stocks are dropped; tonight's watchlist sets new triggers.</i>`;
       const { TelegramService } = await import('./telegram.service');
