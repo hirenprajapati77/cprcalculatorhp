@@ -114,6 +114,17 @@ test('P2c: a symbol that fails is retried on the next run; given up after 3 fail
     assert.equal(r2.success, false, 'DEAD still under its attempt cap');
     const r3 = await MarketService.warmDailyHistoryCache(['SBIN', 'TCS', 'DEAD'], 'NSE', { todayStr: today });
     assert.equal(r3.success, true, 'DEAD given up after 3 attempts -> terminal');
+    // #441 review: a capped symbol is not fetched again on later/resumed runs.
+    let deadFetches = 0;
+    const prevFetch = global.fetch;
+    global.fetch = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).includes('DEAD')) deadFetches++;
+      return prevFetch(url, init);
+    }) as typeof fetch;
+    const r4 = await MarketService.warmDailyHistoryCache(['DEAD', 'SBIN', 'TCS', 'NEW1'], 'NSE', { todayStr: today });
+    assert.equal(deadFetches, 0, 'DEAD skipped without a Fyers call');
+    assert.equal(r4.warmed, 1, 'the unprocessed tail (NEW1) is warmed');
+    assert.equal(r4.success, true);
   } finally {
     CacheService.get = origGet;
     CacheService.set = origSet;
