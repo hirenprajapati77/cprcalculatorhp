@@ -1,10 +1,10 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved; **Amendment 1 pending owner approval** (see the Amendments section at the end).
+- **Status:** Approved, including Amendment 1. Fixed for the duration of the evaluation.
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
-- **Owner approval (Amendment 1):** _pending_.
+- **Owner approval (Amendment 1):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:50 IST).
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -426,7 +426,7 @@ These rules come from `src/lib/watch-trigger.ts` and `src/services/alert/watch-t
 
 ## Amendments
 
-### Amendment 1 — 2026-12-26, before the first eligible Track B signal (pending owner approval)
+### Amendment 1 — 2026-12-26, before the first eligible Track B signal (approved by Hiren, 2026-12-26)
 
 These changes come from an independent review, made before any Track B data existed. They tighten the
 definitions; they do not relax any approved choice.
