@@ -1,3 +1,4 @@
+import { env } from '@/config/env';
 import { BreakoutWatcherService, type BreakoutScanResult, breakoutAlertClaimKey } from '@/services/alert/breakout-watcher.service';
 import { TelegramService } from '@/services/alert/telegram.service';
 import { MarketSessionResolver } from '@/config/market-profile';
@@ -374,7 +375,31 @@ export function notifyBreakoutsFromScan(
       }
       if (pcrActionable.length === 0) return;
 
-      const result = await TelegramService.sendBreakoutAlert(pcrActionable);
+      // BREAKOUT_ALERTS decides the audience (all gates, claims and cooldowns above already ran).
+      const alertMode = env.BREAKOUT_ALERTS;
+      if (alertMode === 'off') {
+        for (const b of pcrActionable) {
+          console.info(
+            '[BreakoutAlertWithheld] ' +
+              JSON.stringify({ symbol: b.symbol, kind: b.alertKind ?? 'BREAKOUT', ltp: b.ltp, entry: b.entry, sl: b.sl, target: b.target, score: b.score, label })
+          );
+        }
+        // Keep the claims as delivered so the episode/cooldown rules behave exactly as if sent.
+        claimedKeys = [];
+        return;
+      }
+      const result =
+        alertMode === 'watch'
+          ? await TelegramService.sendBreakoutAlert(pcrActionable, undefined, undefined, {
+              audience: 'personal',
+              watchOnlyLabel: 'WATCH ONLY — no tested edge',
+            })
+          : await TelegramService.sendBreakoutAlert(pcrActionable);
+      if (!result.ok && result.reason === 'missing_personal_chat') {
+        // Nowhere private to send: behave like 'off' (no retry loop, no group fallback).
+        claimedKeys = [];
+        return;
+      }
       if (result.ok) {
         await clearBreakoutAlertSuppressions(pcrActionable.map((b) => b.symbol));
       } else {

@@ -282,7 +282,8 @@ export class TelegramService {
       optionSuggestion?: OptionSuggestion;
     }>,
     overrideChatId?: string,
-    overrideToken?: string
+    overrideToken?: string,
+    options: { audience?: 'group' | 'personal'; watchOnlyLabel?: string } = {}
   ): Promise<{ ok: boolean; reason?: string }> {
     if (!stocks.length) return { ok: false, reason: 'no_breakouts' };
 
@@ -321,7 +322,13 @@ export class TelegramService {
       }
     }
 
-    const chatId = overrideChatId || groupChatId || personalChatId;
+    // 'personal' audience (BREAKOUT_ALERTS=watch) must never fall back to the group chat.
+    const chatId =
+      options.audience === 'personal' ? overrideChatId || personalChatId : overrideChatId || groupChatId || personalChatId;
+    if (options.audience === 'personal' && !chatId) {
+      console.warn('[Telegram] BREAKOUT_ALERTS=watch but no personal TELEGRAM_CHAT_ID is configured; alert withheld');
+      return { ok: false, reason: 'missing_personal_chat' };
+    }
 
     if (!chatId) {
       console.warn('[Telegram] Neither TELEGRAM_GROUP_CHAT_ID nor TELEGRAM_CHAT_ID is set, skipping breakout alert');
@@ -400,7 +407,11 @@ export class TelegramService {
         : hasBreakdown
           ? `NEW BREAKDOWN SIGNAL${stocks.length > 1 ? 'S' : ''}`
           : `NEW BREAKOUT SIGNAL${stocks.length > 1 ? 'S' : ''}`;
-    const headline = allWatchOnly ? `${baseHeadline} (WATCH ONLY)` : baseHeadline;
+    const headline = options.watchOnlyLabel
+      ? `${baseHeadline} (${options.watchOnlyLabel})`
+      : allWatchOnly
+        ? `${baseHeadline} (WATCH ONLY)`
+        : baseHeadline;
 
     // Get unique classifications and check for volume spike across the batch
     const classifications = Array.from(new Set(stocks.map(s => s.classification || 'NORMAL'))).join(' / ');

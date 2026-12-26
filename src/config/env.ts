@@ -136,6 +136,15 @@ const envSchema = z.object({
    */
   MARKET_TOOLS_TRIGGERS: z.enum(['live', 'shadow', 'off']).default('live'),
   /**
+   * Intraday CPR breakout / breakdown Telegram alerts. The 2026-12-26 server backtest (65 sessions, ~7,700
+   * trades) found no edge after costs in any version, so the default no longer sends them to the group:
+   * 'live'  = group (previous behaviour)
+   * 'watch' = owner's personal chat only, labelled WATCH ONLY (default)
+   * 'off'   = no Telegram; each would-be alert is logged as [BreakoutAlertWithheld]
+   * Gates, claims, cooldowns and the scanner screen are unchanged in every mode.
+   */
+  BREAKOUT_ALERTS: z.enum(['live', 'watch', 'off']).default('watch'),
+  /**
    * Max signals the daily CPR journal will auto-log, ranked by score desc.
    * Must be a positive integer: 0 would silently disable journaling, a
    * negative value flips Prisma `take` to "from the end" (lowest scores),
