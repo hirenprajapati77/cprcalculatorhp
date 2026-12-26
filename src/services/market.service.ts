@@ -875,7 +875,13 @@ export class MarketService {
         break;
       }
       const attemptKey = `${todayStr}:${sym}`;
-      const attempts = (this.warmupAttempts.get(attemptKey) ?? 0) + 1;
+      const prior = this.warmupAttempts.get(attemptKey) ?? 0;
+      if (prior >= WARMUP_MAX_ATTEMPTS) {
+        // Already given up today: skip without fetching so resumed runs spend time/budget on the tail.
+        givenUp++;
+        continue;
+      }
+      const attempts = prior + 1;
       this.warmupAttempts.set(attemptKey, attempts);
       const bundle = await this.fetchFyersDailyHistory(sym, market, todayStr);
       if (!bundle) {
