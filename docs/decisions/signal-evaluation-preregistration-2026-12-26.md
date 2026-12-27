@@ -1,6 +1,6 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved, including Amendments 1, 2 and 3. Fixed for the duration of the evaluation.
+- **Status:** Approved, including Amendments 1, 2 and 3. **Amendment 4 pending owner approval.**
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
@@ -8,6 +8,7 @@
 - **Owner approval (Amendment 2):** Hiren, **2026-12-27** ("Yes approve", in the Claude session, 18:54 IST).
 - **Owner approval (Amendment 3):** Hiren, **2026-12-27** (decision delegated: "For liquid n other do whatever best
   solution", in the Claude session, 21:10 IST).
+- **Owner approval (Amendment 4):** _pending_.
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -135,15 +136,20 @@ direction**, and **gross (no costs)**.
   stress**) minus the gross baseline over the *actual* fill → exit window.
 - A no-fill had no position and no baseline exposure, so its executable paired difference is **0**. It stays in
   the sample. A fill rate below 50% therefore pulls the median to 0, and the unit cannot pass.
-- **Unit 11 is exempt from the actual-window rule.** Both of its paired differences use the **trigger-day close →
-  exit close** window for the candidate *and* the benchmark, so the two sides always cover the same period.
-  - The candidate side still pays its full round-trip costs at the stress scenario.
-  - The signal and executable versions differ only in which candidates count as filled. A no-fill
-    (`ABOVE_ZONE`) is **0** in the executable version.
-  - Reported separately, outside the paired tests:
+- **Unit 11 (BUY trigger) has its own rules (Amendment 4).**
+  - **Evaluated sample:** only candidates whose **trigger was reached** (a trade signal fired). `NOT_TRIGGERED`
+    rows are counted and reported as the trigger rate, but they are in **neither** promotion test, because no
+    trade signal occurred. The 100-candidate and 40-day minimums count triggered candidates.
+  - **Signal paired difference (test a):** the **trigger-day close → exit close** window for the candidate *and*
+    the all-`EQ` benchmark, so both sides cover the same period. The candidate pays its full round-trip costs at
+    the 10 bps stress.
+  - **Executable outcome (test b): the actual simulated fill → exit net return, against zero (cash), not against
+    a benchmark.** Costs are statutory plus 10 bps. A triggered candidate that was not filled (`ABOVE_ZONE`)
+    counts as **0**. So the unit can only pass if the trades it would actually have taken made money after costs.
+  - **Close-to-close executable paired difference:** reported as a diagnostic only, not a gate.
+  - **Also reported, outside the tests:**
     - the trigger entry → exit return;
     - the entry → trigger-day close return;
-    - the executable fill → exit return;
     - the no-fill rate and reasons.
 
 **Option-traded units (1–6) use their own unit for execution.** An option's percentage move on premium is not
@@ -229,7 +235,8 @@ compounding. It is used only for the concentration test in §6.
   10 bps stress**. For units 3 and 4 this is the index measure, with its 10 bps stress.
 - **(b) Execution:** the one-sided 99.77% lower bound of the median **executable** outcome is **> 0** under its
   stress scenario:
-  - units 7–11: the paired difference at 10 bps;
+  - units 7–10: the paired difference at 10 bps;
+  - unit 11: the actual fill → exit net return at 10 bps, against zero (triggered candidates only; no-fill = 0);
   - units 1–6: net return on premium, with one extra full spread.
 
   No-fills count as 0.
@@ -420,8 +427,8 @@ These rules come from `src/lib/watch-trigger.ts` and `src/services/alert/watch-t
   - **Buy zone:** from the trigger up to **+2%** above it.
 - **Signal outcome:**
   - **Entry:** the trigger price, if the stock trades at or above it between 09:20 and 15:00 on the trigger day.
-  - **Not reached:** recorded as `NOT_TRIGGERED`, which is a signal outcome and not a loss. It is reported as a
-    rate.
+  - **Not reached:** recorded as `NOT_TRIGGERED`. It is not a loss and not part of either promotion test (no trade
+    signal fired). It is reported as the trigger rate (Amendment 4).
 - **Executable outcome:**
   - **Fill:** filled at the 5-minute check price, if that price is inside the buy zone. The final check uses the
     15:00 cutoff price (#441).
@@ -497,7 +504,9 @@ because the scorecard does not exist until step 3 of §10.
    score 85 or more, top 2 per direction.
 3. **Latest scan first.** Pick selection keeps each symbol's latest scan row before filtering. This is a bug
    fix, and it applies to the stock and index journals.
-4. **Regime refresh.** Today's regime refreshes during the session.
+4. **Regime from completed bars.** During the session the regime uses completed daily bars only (it excludes
+   today's forming candle), so every run of the day sees the same regime. This corrects the "10-minute
+   refresh" first described here; see Amendment 4.
 
 **Effect on the evaluation.**
 - **What changes:** these alter which candidates are eligible and journaled for units 1–6. Appendix A's wording
@@ -505,3 +514,20 @@ because the scorecard does not exist until step 3 of §10.
   is now the value-based tier.
 - **Start date:** Track B for units 1–6 starts with the **first session after the deploy that contains this
   release**. If it is deployed before 2026-12-28 09:15 IST, nothing changes from the dates in the header.
+
+### Amendment 4 — 2026-12-27, before the first eligible Track B signal (pending owner approval)
+
+These changes come from the review of #446 and #447.
+
+1. **Unit 11 must make money on actual fills.** Before, test (b) for the BUY trigger used a close-to-close paired
+   difference. A unit could then pass even though the trades it actually took lost money. Test (b) is now the
+   **actual fill → exit net return against zero** (statutory plus 10 bps; no-fill = 0). The close-to-close paired
+   comparison stays as test (a) and as a diagnostic.
+2. **Unit 11 sample.** Only candidates whose trigger was reached are evaluated. `NOT_TRIGGERED` is reported as the
+   trigger rate and is in neither test. Without this, a trigger rate below 50% would pull every median to 0 no
+   matter how the trades did.
+3. **Regime wording.** Amendment 3 item 4 is corrected. The release uses completed daily bars during the
+   session, not a 10-minute refresh: the refresh read from a history cache without a time limit, so it could not
+   see new data.
+
+Nothing else changes.
