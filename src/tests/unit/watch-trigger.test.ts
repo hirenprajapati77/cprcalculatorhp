@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { buildTriggerLevels, evaluateTrigger, MAX_RISK_PCT } from '../../lib/watch-trigger';
 import { WatchTriggerService } from '../../services/alert/watch-trigger.service';
 import { TelegramService } from '../../services/alert/telegram.service';
 import { FyersAuthService } from '../../services/fyers-auth.service';
+import { env } from '../../config/env';
+
+test('MARKET_TOOLS_TRIGGERS schema defaults to shadow', () => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src/config/env.ts'), 'utf8');
+  assert.match(src, /MARKET_TOOLS_TRIGGERS:\s*z\.enum\(\['live',\s*'shadow',\s*'off'\]\)\.default\('shadow'\)/);
+});
 
 test('buildTriggerLevels: trigger = day high, stop = day low capped at 7%', () => {
   const l = buildTriggerLevels(1520, 1478)!;
@@ -97,6 +105,8 @@ async function withHarness(
   const origBars = WatchTriggerService.loadSignalDayBars;
   const origCutoff = WatchTriggerService.fetchCutoffPrices;
   const origSend = TelegramService.sendRawMessage;
+  const origMode = env.MARKET_TOOLS_TRIGGERS;
+  (env as { MARKET_TOOLS_TRIGGERS: 'live' | 'shadow' | 'off' }).MARKET_TOOLS_TRIGGERS = 'live';
   const sent: string[] = [];
   let n = 0;
   WatchTriggerService.store = (() => fakeStore(rows)) as unknown as typeof WatchTriggerService.store;
@@ -119,6 +129,7 @@ async function withHarness(
     WatchTriggerService.loadSignalDayBars = origBars;
     WatchTriggerService.fetchCutoffPrices = origCutoff;
     TelegramService.sendRawMessage = origSend;
+    (env as { MARKET_TOOLS_TRIGGERS: 'live' | 'shadow' | 'off' }).MARKET_TOOLS_TRIGGERS = origMode;
   }
 }
 

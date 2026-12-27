@@ -308,9 +308,7 @@ export class WatchTriggerService {
       `   Stop loss: <b>${formatInr(p.stopPrice)}</b> on a daily close — risk ${p.riskPct.toFixed(1)}%` +
       `${p.stopCapped ? ' (capped; yesterday\'s low was wider)' : " (yesterday's low)"}\n` +
       `   Plan: hold up to ${SWING_HOLD_SESSIONS} sessions; exit if a day closes below the stop\n\n` +
-      `<i>⚠️ Swing trade, not intraday. 2016–26 back-test (F&amp;O stocks): this entry held ${SWING_HOLD_SESSIONS} days ` +
-      `averaged +1.6% to +4.3% after costs for momentum leaders (54–57% winners); same-day exits lost money. ` +
-      `Past results are not a guarantee. Size positions so the stop is an acceptable loss.</i>`
+      `<i>⚠️ Swing trade, not intraday. Past results are not a guarantee. Size positions so the stop is an acceptable loss.</i>`
     );
   }
 
