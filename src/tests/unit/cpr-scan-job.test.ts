@@ -1,9 +1,11 @@
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { lastRefreshLabel } from '@/utils/format';
 import { runCprScanJob } from '@/services/scheduler/cpr-scan.job';
 import { ScannerController } from '@/services/scanner-controller';
 import { BreakoutWatcherService } from '@/services/alert/breakout-watcher.service';
+import { CacheService } from '@/services/cache.service';
+import redisClient from '@/lib/redis';
 import {
   tryClaimCronRun,
   completeCronRun,
@@ -111,6 +113,24 @@ describe('runCprScanJob', () => {
 });
 
 describe('cpr-scan claim buckets (retainClaim)', () => {
+  const claimKeys = [
+    'cpr-scan:NIFTY_FNO:2026-07-27:150',
+    'cpr-scan:NIFTY_FNO:2026-07-27:151',
+    'cpr-scan:ALL_NSE:2026-07-27:150',
+    'cpr-scan:ephemeral',
+  ];
+
+  beforeEach(async () => {
+    resetCronRunClaims();
+    if (CacheService.isRedisConnected && redisClient) {
+      try {
+        await redisClient.del(
+          ...claimKeys.flatMap((k) => [`cron_done:${k}`, `cron_lock:${k}`]),
+        );
+      } catch { /* ignore */ }
+    }
+  });
+
   it('same bucket key cannot re-claim after retainClaim=true', async () => {
     resetCronRunClaims();
     const key = 'cpr-scan:NIFTY_FNO:2026-07-27:150';
