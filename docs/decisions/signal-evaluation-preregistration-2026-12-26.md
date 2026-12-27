@@ -1,10 +1,11 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved, including Amendment 1. Fixed for the duration of the evaluation.
+- **Status:** Approved, including Amendment 1. **Amendment 2 pending owner approval.**
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
 - **Owner approval (Amendment 1):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:50 IST).
+- **Owner approval (Amendment 2):** _pending_.
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -316,10 +317,15 @@ This memo makes no claim that any unit will pass. Paper and shadow results are n
 The rules below describe production as it is today, so the evaluation tests what actually ships. Times are IST.
 "Bar" means a Fyers 5-minute bar. Prices are chosen as described in §4.
 
-**Shared rule for stop and target exits** (from `simulateExit` in `src/lib/intraday-replay.ts`):
+**Shared rule for stop and target exits** (based on `simulateExit` in `src/lib/intraday-replay.ts`, with the
+Amendment 2 gap rule; the evaluation code must implement this exactly):
 - Walk forward bar by bar from the bar after a market fill, or from the fill bar for a limit fill.
-- If a bar touches the stop, exit at the stop.
-- Otherwise, if a bar touches the target, exit at the target. The fill bar itself can only stop out.
+- **Gap through the stop (Amendment 2):** if a bar *after the fill bar* **opens** at or beyond the stop (long:
+  open ≤ stop; short: open ≥ stop), exit at that bar's **open**, not at the stop. The fill bar is exempt: the
+  position was opened inside that bar, so its open came before the entry.
+- Otherwise, if a bar touches the stop, exit at the stop.
+- Otherwise, if a bar touches the target, exit at the target, even if it opened beyond the target (no gap
+  improvement is credited: the pessimistic choice). The fill bar itself can only stop out.
 - If a bar touches both the stop and the target, count it as the stop (the pessimistic order).
 - Otherwise, exit at the close of the session's last bar.
 
@@ -455,3 +461,26 @@ definitions; they do not relax any approved choice.
     NSE `EQ` stocks (excluding ETFs and funds), close to close from the trigger day. Unit 11 is exempt from the
     actual fill → exit window: both of its paired differences use trigger-day close → exit close for the
     candidate and the benchmark. The entry-day and fill-based returns are reported separately.
+
+### Amendment 2 — 2026-12-27, before the first eligible Track B signal (pending owner approval)
+
+**Change.** In Appendix A's shared stop and target rule, a bar after the fill bar that **opens at or beyond the
+stop** now exits at that bar's **open**. Before, it exited at the stop price.
+
+**Why.** The old rule assumed an exit at the stop even when the price had already jumped past it, which a real
+order cannot get. So it slightly flattered stop-loss results. The new rule can only make results equal or worse,
+never better. Gaps beyond the target still exit at the target, with no improvement credited.
+
+**Scope.**
+- **Units affected:** 7–10 (CPR intraday and ORB), the only units that exit on an intraday stop.
+- **Nothing else changes:** no other unit, threshold, hurdle, error control or verdict rule. Nothing live changes.
+- **Code:** the evaluation code (`simulateExit` in `src/lib/intraday-replay.ts`) must implement the gap rule
+  before any Track B result for units 7–10 is computed. Only the replay and validation scripts, tests and the
+  golden-days snapshot call `simulateExit`; no live service does (`intraday-bars.service.ts` imports only its
+  types). The golden snapshot includes the intraday replay, so that code change will update the snapshot on
+  purpose (`npm run golden:update`). This is an evaluation-rule change approved here, not a change to a live
+  decision, and no Track B result exists yet, so it does not restart any clock.
+
+**Timing.** Proposed before the first eligible Track B session (2026-12-28). If approved after that session has
+started, it applies to all units 7–10 candidates from 2026-12-28 anyway: no result will have been computed yet,
+because the scorecard does not exist until step 3 of §10.
