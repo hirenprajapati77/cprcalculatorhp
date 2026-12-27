@@ -19,7 +19,7 @@ import {
   selectTradableIndexStbtPicks,
 } from '@/services/overnight/index-overnight-persist';
 import { INDEX_SCORE } from '@/services/overnight/index-ranking.service';
-import { getISTDateString, getCompletedHistory, getISTTime } from '@/lib/market-hours';
+import { getISTDateString, getCompletedHistoryBefore, getISTTime } from '@/lib/market-hours';
 import { prisma } from '@/lib/db';
 import { BtstService } from '@/services/backtest/btst.service';
 import { VpaConfirmationService } from '@/services/vpa';
@@ -106,9 +106,9 @@ function computeVpaShadowForJournal(
   stockData: NonNullable<Awaited<ReturnType<typeof MarketService.getStockData>>>,
   direction: 'LONG' | 'SHORT'
 ) {
-  const completed = getCompletedHistory(stockData.history || []);
-  // After stripping today's open candle, last bar is yesterday — today's CPR
-  // is calculated from that bar (not length-2 = day-before-yesterday).
+  // Bars strictly before today, so "yesterday" is right even after 15:30 when today's candle has
+  // closed and getCompletedHistory would keep it (review 2026-12-27).
+  const completed = getCompletedHistoryBefore(stockData.history || [], getISTDateString());
   if (completed.length < 1) return null;
   const atrPct = getAtrPct(completed, stockData.close);
   const yesterday = completed[completed.length - 1];

@@ -88,10 +88,12 @@ describe('selectTradableIndexBtstPicks', () => {
       }),
     ], { take: 2 });
 
-    assert.equal(picks.length, 2);
+    // Review 2026-12-27: NIFTY's latest scan (15:20) is INDEX_WATCH, so its older 15:10 INDEX_STRONG row
+    // must not be picked. This test previously asserted the stale pick ['NIFTY', 'BANKNIFTY'].
+    assert.equal(picks.length, 1);
     assert.deepEqual(
       picks.map((p) => p.symbol),
-      ['NIFTY', 'BANKNIFTY']
+      ['BANKNIFTY']
     );
   });
 

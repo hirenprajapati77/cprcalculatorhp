@@ -186,7 +186,11 @@ export function distinctLatestScanBySymbol<T extends OvernightPickRow & { symbol
 /** @deprecated Use distinctLatestScanBySymbol — input must be latest-scan sorted. */
 export const distinctHighestScoreBySymbol = distinctLatestScanBySymbol;
 
-/** Journal-aligned alert picks: TRADEABLE + READY+ + score floor. */
+/**
+ * Journal-aligned alert picks: TRADEABLE + READY+ + score floor.
+ * Each symbol's LATEST scan row (per direction) is chosen first and only then filtered, so a stock
+ * that a later scan downgraded is not picked from an older TRADEABLE row (review 2026-12-27).
+ */
 export function selectTradableOvernightPicks(
   signals: OvernightSignal[],
   opts: {
@@ -201,29 +205,25 @@ export function selectTradableOvernightPicks(
 
   const longs = opts.suppressLong
     ? []
-    : distinctLatestScanBySymbol(
-        signals.filter(
+    : distinctLatestScanBySymbol(signals.filter((s) => s.direction === 'LONG'))
+        .filter(
           (s) =>
-            s.direction === 'LONG' &&
             s.qualityBucket === 'TRADEABLE' &&
             LONG_READY.includes(s.classification) &&
             (s.overnightScore ?? 0) >= minScore
         )
-      )
         .sort(compareOvernightPickRows)
         .slice(0, take);
 
   const shorts = opts.suppressShort
     ? []
-    : distinctLatestScanBySymbol(
-        signals.filter(
+    : distinctLatestScanBySymbol(signals.filter((s) => s.direction === 'SHORT'))
+        .filter(
           (s) =>
-            s.direction === 'SHORT' &&
             s.qualityBucket === 'TRADEABLE' &&
             SHORT_READY.includes(s.classification) &&
             (s.overnightScore ?? 0) >= minScore
         )
-      )
         .sort(compareOvernightPickRows)
         .slice(0, take);
 

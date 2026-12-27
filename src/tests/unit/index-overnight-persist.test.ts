@@ -101,6 +101,16 @@ describe('index-overnight-persist (Tier 2 coverage)', () => {
       const picks = selectTradableIndexBtstPicks(signals);
       assert.equal(picks.length, 0);
     });
+
+    it('review 2026-12-27: a later INDEX_WATCH scan wins over an older INDEX_READY row', () => {
+      const signals: OvernightSignal[] = [
+        mockSignal({ id: 'new', symbol: 'NIFTY', signalTime: '15:25', classification: 'INDEX_WATCH', overnightScore: 60 }),
+        mockSignal({ id: 'old', symbol: 'NIFTY', signalTime: '15:10', classification: 'INDEX_READY', overnightScore: 85 }),
+        mockSignal({ id: 'bn', symbol: 'BANKNIFTY', signalTime: '15:10', overnightScore: 80 }),
+      ];
+      const picks = selectTradableIndexBtstPicks(signals, { minScore: 75, take: 2 });
+      assert.deepEqual(picks.map((p) => p.id), ['bn']);
+    });
   });
 
   describe('selectTradableIndexStbtPicks', () => {

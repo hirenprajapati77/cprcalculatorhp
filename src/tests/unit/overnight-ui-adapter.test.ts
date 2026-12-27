@@ -175,6 +175,27 @@ describe('overnight-ui-adapter (Phase H)', () => {
     assert.strictEqual(longs[0].signalTime, '15:15');
   });
 
+  it('review 2026-12-27: a later downgrade wins over an older TRADEABLE row (no stale pick)', () => {
+    const signals = [
+      makeSignal({ id: 'a1', symbol: 'ABC', signalTime: '15:25', overnightScore: 80, qualityBucket: 'WATCHLIST' }),
+      makeSignal({ id: 'a2', symbol: 'ABC', signalTime: '15:10', overnightScore: 90, qualityBucket: 'TRADEABLE' }),
+      makeSignal({ id: 'b1', symbol: 'XYZ', signalTime: '15:25', overnightScore: 88, classification: 'WATCH' }),
+      makeSignal({ id: 'b2', symbol: 'XYZ', signalTime: '15:10', overnightScore: 95, classification: 'STRONG_BTST' }),
+      makeSignal({ id: 'c1', symbol: 'DEF', signalTime: '15:10', overnightScore: 86 }),
+    ];
+    const { longs } = selectTradableOvernightPicks(signals, { minScore: 85, take: 5, suppressShort: true });
+    assert.deepEqual(longs.map((s) => s.id), ['c1'], 'ABC (now WATCHLIST) and XYZ (now WATCH) must not be picked');
+  });
+
+  it('review 2026-12-27: a newer SHORT row does not hide the latest LONG row of the same symbol', () => {
+    const signals = [
+      makeSignal({ id: 's', symbol: 'ABC', signalTime: '15:25', direction: 'SHORT', classification: 'STBT_READY', qualityBucket: 'WATCHLIST' }),
+      makeSignal({ id: 'l', symbol: 'ABC', signalTime: '15:10', direction: 'LONG' }),
+    ];
+    const { longs } = selectTradableOvernightPicks(signals, { take: 2, suppressShort: true });
+    assert.deepEqual(longs.map((s) => s.id), ['l']);
+  });
+
   it('filterOvernightByUniverse respects NSE_FNO, ALL, and specific universes', () => {
     const signals = [
       makeSignal({ symbol: 'NIFTY' }),

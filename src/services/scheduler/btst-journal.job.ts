@@ -11,7 +11,7 @@ import { selectTradableOvernightPicks } from '@/services/overnight/overnight-ui-
 import { VpaConfirmationService } from '@/services/vpa';
 import { calculateCPR } from '@/lib/cpr-engine';
 import { getAtrPct } from '@/lib/atr';
-import { getCompletedHistory } from '@/lib/market-hours';
+import { getCompletedHistoryBefore, getISTDateString } from '@/lib/market-hours';
 import { prisma } from '@/lib/db';
 import { STOCK_OVERNIGHT_INSTRUMENT_WHERE } from '@/lib/overnight-instrument-filter';
 
@@ -21,9 +21,9 @@ function computeVpaShadowForJournal(
   stockData: NonNullable<Awaited<ReturnType<typeof MarketService.getStockData>>>,
   direction: 'LONG' | 'SHORT'
 ) {
-  const completed = getCompletedHistory(stockData.history || []);
-  // After stripping today's open candle, last bar is yesterday — today's CPR
-  // is calculated from that bar (not length-2 = day-before-yesterday).
+  // Bars strictly before today, so "yesterday" is right even after 15:30 when today's candle has
+  // closed and getCompletedHistory would keep it (review 2026-12-27).
+  const completed = getCompletedHistoryBefore(stockData.history || [], getISTDateString());
   if (completed.length < 1) return null;
   const atrPct = getAtrPct(completed, stockData.close);
   const yesterday = completed[completed.length - 1];
