@@ -310,4 +310,22 @@ describe('SignalQualityService (Tier 2 coverage)', () => {
       assert.deepEqual(res.reasons, ['REGIME_MISMATCH(LONG vs BEAR)', 'EVENT_CALENDAR_UNAVAILABLE']);
     });
   });
+
+  it('owner decision 2026-12-27: Tier 1 by traded value (high-priced liquid stocks are not held by share count)', () => {
+    // ~Rs400 cr/day with only ~400k shares (BAJAJ-AUTO-like) -> Tier 1, TRADEABLE.
+    const highPriced = { ...baseStock, symbol: 'HIPRICE', ltp: 10000, close: 10000, avgVolume: 400000 };
+    const q = SignalQualityService.evaluateSignal(highPriced, 'LONG', 100, 50, bullRegime, 200, lowEventRisk, lowEventRisk);
+    assert.equal(q.liquidityQuality, 100);
+    assert.equal(q.qualityBucket, 'TRADEABLE');
+
+    // Below the 100,000-share eligibility floor stays illiquid whatever the value.
+    const thin = { ...baseStock, symbol: 'THIN', ltp: 50000, close: 50000, avgVolume: 50000 };
+    assert.equal(SignalQualityService.evaluateSignal(thin, 'LONG', 100, 50, bullRegime, 200, lowEventRisk, lowEventRisk).liquidityQuality, 0);
+
+    // Rs5-15 cr/day -> Tier 2 (70) -> WATCHLIST via LIQUIDITY_TIER.
+    const mid = { ...baseStock, symbol: 'MID', ltp: 500, close: 500, avgVolume: 200000 };
+    const qm = SignalQualityService.evaluateSignal(mid, 'LONG', 100, 50, bullRegime, 200, lowEventRisk, lowEventRisk);
+    assert.equal(qm.liquidityQuality, 70);
+    assert.equal(qm.qualityBucket, 'WATCHLIST');
+  });
 });
