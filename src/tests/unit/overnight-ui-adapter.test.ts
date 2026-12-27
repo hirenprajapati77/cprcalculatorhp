@@ -8,6 +8,7 @@ import {
   compareOvernightPickRows,
   compareLatestScanBySymbol,
   filterOvernightByUniverse,
+  OVERNIGHT_PICK_RULES,
 } from '../../services/overnight/overnight-ui-adapter';
 import { BTST_CLOCK } from '../../lib/market-hours';
 
@@ -194,6 +195,10 @@ describe('overnight-ui-adapter (Phase H)', () => {
     ];
     const { longs } = selectTradableOvernightPicks(signals, { take: 2, suppressShort: true });
     assert.deepEqual(longs.map((s) => s.id), ['l']);
+  });
+
+  it('owner decision 2026-12-27: alert and journal share one pick rule set (85, top 2)', () => {
+    assert.deepEqual({ ...OVERNIGHT_PICK_RULES }, { minScore: 85, take: 2 });
   });
 
   it('filterOvernightByUniverse respects NSE_FNO, ALL, and specific universes', () => {

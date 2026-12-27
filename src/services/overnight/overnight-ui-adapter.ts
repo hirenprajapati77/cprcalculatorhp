@@ -187,6 +187,14 @@ export function distinctLatestScanBySymbol<T extends OvernightPickRow & { symbol
 export const distinctHighestScoreBySymbol = distinctLatestScanBySymbol;
 
 /**
+ * One rule set for the 15:10 Telegram alert and the 15:25 journal (owner decision 2026-12-27,
+ * docs/decisions/liquidity-tier-and-alert-parity-2026-12-27.md): READY+ score floor 85 and the top 2 per
+ * direction, in every regime. Previously the alert took 5 picks and allowed shorts from 75 in a BEAR regime,
+ * so alerted picks and journaled (measured) picks could differ.
+ */
+export const OVERNIGHT_PICK_RULES = { minScore: 85, take: 2 } as const;
+
+/**
  * Journal-aligned alert picks: TRADEABLE + READY+ + score floor.
  * Each symbol's LATEST scan row (per direction) is chosen first and only then filtered, so a stock
  * that a later scan downgraded is not picked from an older TRADEABLE row (review 2026-12-27).

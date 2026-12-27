@@ -7,7 +7,7 @@ import { OvernightService } from '@/services/overnight/overnight.service';
 import { logIndexBtstJournalEntries, logIndexStbtJournalEntries } from '@/services/overnight/index-overnight-persist';
 import { RegimeService } from '@/services/overnight/regime.service';
 import { EntryManagerService } from '@/services/overnight/entry-manager.service';
-import { selectTradableOvernightPicks } from '@/services/overnight/overnight-ui-adapter';
+import { selectTradableOvernightPicks, OVERNIGHT_PICK_RULES } from '@/services/overnight/overnight-ui-adapter';
 import { VpaConfirmationService } from '@/services/vpa';
 import { calculateCPR } from '@/lib/cpr-engine';
 import { getAtrPct } from '@/lib/atr';
@@ -15,7 +15,7 @@ import { getCompletedHistoryBefore, getISTDateString } from '@/lib/market-hours'
 import { prisma } from '@/lib/db';
 import { STOCK_OVERNIGHT_INSTRUMENT_WHERE } from '@/lib/overnight-instrument-filter';
 
-const MIN_OVERNIGHT_SCORE = 85;
+
 
 function computeVpaShadowForJournal(
   stockData: NonNullable<Awaited<ReturnType<typeof MarketService.getStockData>>>,
@@ -106,8 +106,8 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
   const { longs: topLongs, shorts: topShorts } = selectTradableOvernightPicks(
     todaySignals,
     {
-      minScore: MIN_OVERNIGHT_SCORE,
-      take: 2,
+      minScore: OVERNIGHT_PICK_RULES.minScore,
+      take: OVERNIGHT_PICK_RULES.take,
       suppressShort: suppressStbt,
       suppressLong: suppressBtst,
     }
