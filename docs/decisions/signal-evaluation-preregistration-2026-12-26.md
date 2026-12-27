@@ -1,11 +1,11 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved, including Amendment 1. **Amendment 2 pending owner approval.**
+- **Status:** Approved, including Amendments 1 and 2. Fixed for the duration of the evaluation.
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
 - **Owner approval (Amendment 1):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:50 IST).
-- **Owner approval (Amendment 2):** _pending_.
+- **Owner approval (Amendment 2):** Hiren, **2026-12-27** ("Yes approve", in the Claude session, 18:54 IST).
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -462,7 +462,7 @@ definitions; they do not relax any approved choice.
     actual fill → exit window: both of its paired differences use trigger-day close → exit close for the
     candidate and the benchmark. The entry-day and fill-based returns are reported separately.
 
-### Amendment 2 — 2026-12-27, before the first eligible Track B signal (pending owner approval)
+### Amendment 2 — 2026-12-27, before the first eligible Track B signal (approved by Hiren, 2026-12-27)
 
 **Change.** In Appendix A's shared stop and target rule, a bar after the fill bar that **opens at or beyond the
 stop** now exits at that bar's **open**. Before, it exited at the stop price.
