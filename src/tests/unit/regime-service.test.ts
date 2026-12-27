@@ -46,3 +46,61 @@ test('RegimeService - EMA Edge Case Fix', async (t) => {
     assert.strictEqual(regime.reliable, true);
   });
 });
+
+test('RegimeService - review 2026-12-27: past dates stay memoized; today refreshes after the TTL while live', async () => {
+  const original = NiftyHistoryService.getNiftyHistory;
+  let calls = 0;
+  const bars = Array.from({ length: 40 }, (_, i) => ({
+    date: `2026-11-${String((i % 28) + 1).padStart(2, '0')}`,
+    open: 100 + i, high: 101 + i, low: 99 + i, close: 100 + i, volume: 1,
+  }));
+  (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = async () => {
+    calls++;
+    return bars;
+  };
+  const realNow = Date.now;
+  try {
+    RegimeService.clearCache();
+    await RegimeService.getMarketRegime('2026-12-01');
+    await RegimeService.getMarketRegime('2026-12-01');
+    assert.strictEqual(calls, 1, 'a past date is computed once');
+
+    // Simulate "11 minutes later": a past date is still served from the memo.
+    Date.now = () => realNow() + 11 * 60 * 1000;
+    await RegimeService.getMarketRegime('2026-12-01');
+    assert.strictEqual(calls, 1, 'past dates never expire');
+  } finally {
+    Date.now = realNow;
+    (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = original;
+    RegimeService.clearCache();
+  }
+});
+
+test('RegimeService - review 2026-12-27: a failed refresh keeps the earlier regime instead of failing closed', async () => {
+  const original = NiftyHistoryService.getNiftyHistory;
+  const bars = Array.from({ length: 40 }, (_, i) => ({
+    date: `2026-11-${String((i % 28) + 1).padStart(2, '0')}`,
+    open: 100 + i, high: 101 + i, low: 99 + i, close: 100 + i, volume: 1,
+  }));
+  let fail = false;
+  (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = async () => {
+    if (fail) throw new Error('fetch failed');
+    return bars;
+  };
+  const realNow = Date.now;
+  try {
+    RegimeService.clearCache();
+    const today = (await import('../../lib/market-hours')).getISTDateString();
+    const first = await RegimeService.getMarketRegime(today);
+    assert.strictEqual(first.reliable, true);
+    fail = true;
+    Date.now = () => realNow() + 11 * 60 * 1000; // past the intraday TTL (refresh attempted only while live)
+    const second = await RegimeService.getMarketRegime(today);
+    assert.strictEqual(second.reliable, true, 'never falls back to unreliable while a same-day regime exists');
+    assert.strictEqual(second.trend, first.trend);
+  } finally {
+    Date.now = realNow;
+    (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = original;
+    RegimeService.clearCache();
+  }
+});

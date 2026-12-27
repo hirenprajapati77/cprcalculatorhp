@@ -630,13 +630,13 @@ test('BTST alert cron — alert-time journaling (alert ↔ journal parity)', asy
     }
   });
 
-  await t.test('BEAR regime uses minScore 75 allowing STBT signals with score >= 75', async () => {
+  await t.test('BEAR regime uses the same 85 floor as the journal (owner decision 2026-12-27)', async () => {
     const bearShortSignal = makeTradableSignal({
       symbol: 'BEAR_SHORT',
       direction: 'SHORT',
       classification: 'STBT_READY',
       qualityBucket: 'TRADEABLE',
-      overnightScore: 78, // Below standard 85, but >= 75 bear floor
+      overnightScore: 78, // Below the 85 floor: no longer alerted in BEAR (was the old 75 BEAR floor)
     });
 
     const mocks = mockBtstRouteDeps({
@@ -651,9 +651,8 @@ test('BTST alert cron — alert-time journaling (alert ↔ journal parity)', asy
 
     try {
       const result = await withDiscoveryClock(() => runBtstAlertJob());
-      assert.strictEqual(result.sent, true, 'STBT alert should be sent in BEAR regime for score >= 75');
-      assert.deepStrictEqual(result.logged, ['BEAR_SHORT']);
-      assert.strictEqual(mocks.sendCalls.length, 1);
+      assert.strictEqual(result.sent, false, 'alert and journal share the 85 floor in every regime');
+      assert.strictEqual(mocks.sendCalls.length, 0);
     } finally {
       mocks.restore();
     }

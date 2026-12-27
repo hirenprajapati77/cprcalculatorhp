@@ -100,11 +100,12 @@ export function selectTradableIndexBtstPicks(
     return [];
   }
 
+  // Latest scan row per index first, then filter (a later downgrade must win over an older READY row).
   return distinctLatestScanBySymbol(
-    signals.filter(
+    signals.filter((s) => s.direction === 'LONG' && s.instrumentType === 'INDEX')
+  )
+    .filter(
       (s) =>
-        s.direction === 'LONG' &&
-        s.instrumentType === 'INDEX' &&
         INDEX_STRONG_OR_READY.includes(
           s.classification as (typeof INDEX_STRONG_OR_READY)[number]
         ) &&
@@ -114,7 +115,6 @@ export function selectTradableIndexBtstPicks(
         s.stopLoss != null &&
         s.target != null
     )
-  )
     .sort(compareOvernightPickRows)
     .slice(0, take);
 }
@@ -137,11 +137,12 @@ export function selectTradableIndexStbtPicks(
     return [];
   }
 
+  // Latest scan row per index first, then filter (a later downgrade must win over an older READY row).
   return distinctLatestScanBySymbol(
-    signals.filter(
+    signals.filter((s) => s.direction === 'SHORT' && s.instrumentType === 'INDEX')
+  )
+    .filter(
       (s) =>
-        s.direction === 'SHORT' &&
-        s.instrumentType === 'INDEX' &&
         INDEX_STRONG_OR_READY.includes(
           s.classification as (typeof INDEX_STRONG_OR_READY)[number]
         ) &&
@@ -151,7 +152,6 @@ export function selectTradableIndexStbtPicks(
         s.stopLoss != null &&
         s.target != null
     )
-  )
     .sort(compareOvernightPickRows)
     .slice(0, take);
 }

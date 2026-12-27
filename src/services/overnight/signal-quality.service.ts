@@ -49,15 +49,19 @@ export class SignalQualityService {
     const ltp = stock.ltp || stock.close || 0;
     const turnover = avgVolume * ltp;
 
+    // Tiers by traded VALUE, with the 100,000-share floor of the entry eligibility gate.
+    // Owner decision 2026-12-27 (docs/decisions/liquidity-tier-and-alert-parity-2026-12-27.md): the old
+    // Tier 1 also required 500,000 shares/day, which held back very liquid high-priced F&O names
+    // (e.g. POWERINDIA ~Rs608 cr/day, APOLLOHOSP, BAJAJ-AUTO, DIXON) — 31 of 211 F&O stocks on 2026-12-04.
     let liquidityQuality = 0;
-    if (avgVolume >= 500000 && turnover >= 150000000) {
-      liquidityQuality = 100; // Tier 1
-    } else if (avgVolume >= 250000 && turnover >= 50000000) {
-      liquidityQuality = 70; // Tier 2
-    } else if (avgVolume >= 100000) {
-      liquidityQuality = 40; // Tier 3
+    if (avgVolume < 100000) {
+      liquidityQuality = 0; // Illiquid (also blocked by the entry eligibility gate)
+    } else if (turnover >= 150000000) {
+      liquidityQuality = 100; // Tier 1: >= Rs15 cr/day
+    } else if (turnover >= 50000000) {
+      liquidityQuality = 70; // Tier 2: >= Rs5 cr/day
     } else {
-      liquidityQuality = 0; // Illiquid
+      liquidityQuality = 40; // Tier 3
     }
 
     // 3. Conflict Confidence
