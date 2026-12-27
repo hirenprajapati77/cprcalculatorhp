@@ -1,6 +1,6 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved, including Amendments 1, 2 and 3. **Amendment 4 pending owner approval.**
+- **Status:** Approved, including Amendments 1–4. Fixed for the duration of the evaluation.
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
@@ -8,7 +8,7 @@
 - **Owner approval (Amendment 2):** Hiren, **2026-12-27** ("Yes approve", in the Claude session, 18:54 IST).
 - **Owner approval (Amendment 3):** Hiren, **2026-12-27** (decision delegated: "For liquid n other do whatever best
   solution", in the Claude session, 21:10 IST).
-- **Owner approval (Amendment 4):** _pending_.
+- **Owner approval (Amendment 4):** Hiren, **2026-12-27** ("Approve", in the Claude session, 22:50 IST).
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -515,7 +515,7 @@ because the scorecard does not exist until step 3 of §10.
 - **Start date:** Track B for units 1–6 starts with the **first session after the deploy that contains this
   release**. If it is deployed before 2026-12-28 09:15 IST, nothing changes from the dates in the header.
 
-### Amendment 4 — 2026-12-27, before the first eligible Track B signal (pending owner approval)
+### Amendment 4 — 2026-12-27, before the first eligible Track B signal (approved by Hiren, 2026-12-27)
 
 These changes come from the review of #446 and #447.
 
