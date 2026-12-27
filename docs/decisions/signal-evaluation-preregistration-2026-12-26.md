@@ -1,11 +1,13 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved, including Amendments 1 and 2. Fixed for the duration of the evaluation.
+- **Status:** Approved, including Amendments 1, 2 and 3. Fixed for the duration of the evaluation.
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
 - **Owner approval (Amendment 1):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:50 IST).
 - **Owner approval (Amendment 2):** Hiren, **2026-12-27** ("Yes approve", in the Claude session, 18:54 IST).
+- **Owner approval (Amendment 3):** Hiren, **2026-12-27** (decision delegated: "For liquid n other do whatever best
+  solution", in the Claude session, 21:10 IST).
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -484,3 +486,22 @@ never better. Gaps beyond the target still exit at the target, with no improveme
 **Timing.** Proposed before the first eligible Track B session (2026-12-28). If approved after that session has
 started, it applies to all units 7–10 candidates from 2026-12-28 anyway: no result will have been computed yet,
 because the scorecard does not exist until step 3 of §10.
+
+### Amendment 3 — 2026-12-27, before the first eligible Track B signal (approved by Hiren, 2026-12-27)
+
+**Changes**, in the same release as the decision-path review fixes:
+1. **Liquidity tier.** The stock liquidity tier is set by traded value: Tier 1 at Rs15 cr/day or more, with the
+   existing 100,000-share floor. Before, Tier 1 also needed 500,000 shares/day. Details are in
+   `docs/decisions/liquidity-tier-and-alert-parity-2026-12-27.md`.
+2. **One pick rule set.** The 15:10 alert and the 15:25 journal use the same rules (`OVERNIGHT_PICK_RULES`):
+   score 85 or more, top 2 per direction.
+3. **Latest scan first.** Pick selection keeps each symbol's latest scan row before filtering. This is a bug
+   fix, and it applies to the stock and index journals.
+4. **Regime refresh.** Today's regime refreshes during the session.
+
+**Effect on the evaluation.**
+- **What changes:** these alter which candidates are eligible and journaled for units 1–6. Appendix A's wording
+  ("top 2 per direction after the regime gate", the `qualityReasons` hold) is unchanged; the threshold behind it
+  is now the value-based tier.
+- **Start date:** Track B for units 1–6 starts with the **first session after the deploy that contains this
+  release**. If it is deployed before 2026-12-28 09:15 IST, nothing changes from the dates in the header.
