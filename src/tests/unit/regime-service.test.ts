@@ -47,7 +47,7 @@ test('RegimeService - EMA Edge Case Fix', async (t) => {
   });
 });
 
-test('RegimeService - review 2026-12-27: past dates stay memoized; today refreshes after the TTL while live', async () => {
+test('RegimeService - review 2026-12-27: past dates are memoized (one fetch)', async () => {
   const original = NiftyHistoryService.getNiftyHistory;
   let calls = 0;
   const bars = Array.from({ length: 40 }, (_, i) => ({
@@ -58,48 +58,48 @@ test('RegimeService - review 2026-12-27: past dates stay memoized; today refresh
     calls++;
     return bars;
   };
-  const realNow = Date.now;
   try {
     RegimeService.clearCache();
     await RegimeService.getMarketRegime('2026-12-01');
     await RegimeService.getMarketRegime('2026-12-01');
     assert.strictEqual(calls, 1, 'a past date is computed once');
-
-    // Simulate "11 minutes later": a past date is still served from the memo.
-    Date.now = () => realNow() + 11 * 60 * 1000;
-    await RegimeService.getMarketRegime('2026-12-01');
-    assert.strictEqual(calls, 1, 'past dates never expire');
   } finally {
-    Date.now = realNow;
     (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = original;
     RegimeService.clearCache();
   }
 });
 
-test('RegimeService - review 2026-12-27: a failed refresh keeps the earlier regime instead of failing closed', async () => {
+test('RegimeService - #446 follow-up: during the session the regime uses completed bars only; after close it includes today', async () => {
   const original = NiftyHistoryService.getNiftyHistory;
-  const bars = Array.from({ length: 40 }, (_, i) => ({
-    date: `2026-11-${String((i % 28) + 1).padStart(2, '0')}`,
-    open: 100 + i, high: 101 + i, low: 99 + i, close: 100 + i, volume: 1,
-  }));
-  let fail = false;
-  (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = async () => {
-    if (fail) throw new Error('fetch failed');
-    return bars;
-  };
-  const realNow = Date.now;
+  const originalClock = RegimeService.clock;
+  const today = '2026-12-28'; // Monday
+  // 40 rising sessions before today, then a deep crash bar dated today.
+  const prior = Array.from({ length: 40 }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 9, 1 + i));
+    const c = 1000 + i * 10;
+    return { date: d.toISOString().slice(0, 10), open: c - 5, high: c + 5, low: c - 10, close: c, volume: 1 };
+  });
+  const todayBar = { date: today, open: 1390, high: 1390, low: 700, close: 700, volume: 1 };
+  const history = [...prior, todayBar];
+  (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = async () => history;
   try {
     RegimeService.clearCache();
-    const today = (await import('../../lib/market-hours')).getISTDateString();
-    const first = await RegimeService.getMarketRegime(today);
-    assert.strictEqual(first.reliable, true);
-    fail = true;
-    Date.now = () => realNow() + 11 * 60 * 1000; // past the intraday TTL (refresh attempted only while live)
-    const second = await RegimeService.getMarketRegime(today);
-    assert.strictEqual(second.reliable, true, 'never falls back to unreliable while a same-day regime exists');
-    assert.strictEqual(second.trend, first.trend);
+    // 11:00 IST, session open: today's forming bar must be ignored.
+    RegimeService.clock = () => new Date('2026-12-28T05:30:00Z');
+    const during = await RegimeService.getMarketRegime(today);
+    const expectedDuring = RegimeService.computeRegimeFromHistory(prior);
+    assert.strictEqual(during.trend, expectedDuring.trend);
+    assert.strictEqual(during.score, expectedDuring.score);
+
+    // 16:30 IST, after close: today's completed bar is included (separate memo key, not the pre-close value).
+    RegimeService.clock = () => new Date('2026-12-28T11:00:00Z');
+    const after = await RegimeService.getMarketRegime(today);
+    const expectedAfter = RegimeService.computeRegimeFromHistory(history);
+    assert.strictEqual(after.trend, expectedAfter.trend);
+    assert.strictEqual(after.score, expectedAfter.score);
+    assert.notStrictEqual(expectedDuring.trend, expectedAfter.trend, 'fixture: the crash bar must change the regime');
   } finally {
-    Date.now = realNow;
+    RegimeService.clock = originalClock;
     (NiftyHistoryService as unknown as { getNiftyHistory: unknown }).getNiftyHistory = original;
     RegimeService.clearCache();
   }
