@@ -2,7 +2,7 @@ import { calculateATR } from '@/lib/atr';
 import { safeRatio } from '@/lib/math';
 import { REGIME_VOLATILITY_HIGH_THRESHOLD_PCT } from '@/config/trading-constants';
 import { NiftyHistoryService } from './nifty-history.service';
-import { getISTDateString, isTodayCandleClosed } from '@/lib/market-hours';
+import { getISTDateString } from '@/lib/market-hours';
 import type { OHLC } from '../backtest/historical.provider';
 
 // Requires 6 candles to compute a 5-day return.
@@ -31,15 +31,15 @@ export class RegimeService {
   /**
    * Fetches the broad market regime based on NIFTY 50 (^NSEI) daily history.
    *
-   * COMPLETED DAILY BARS ONLY (review 2026-12-27, #446 follow-up): while today's session is open, today's
-   * forming candle is excluded, so every run of the day (alerts, journal, screens) sees the same regime —
-   * built from yesterday's close — no matter when it is first computed or what the history cache holds.
-   * After 15:30 today's completed bar is included (a separate memo key). Past dates are unchanged.
+   * TODAY = BARS BEFORE TODAY (review 2026-12-27, #446/#448 follow-ups): for today's date, today's candle is
+   * always excluded — during the session and after the close. Every run of the day therefore sees the same
+   * regime, built from yesterday's completed close, whatever the NIFTY history caches hold (they are keyed by
+   * date range with no TTL, so a post-close call could otherwise get a pre-close array with a partial or
+   * missing today bar). Bars before today are final in any cache. Past dates are unchanged.
    */
   static async getMarketRegime(date: string): Promise<MarketRegime> {
-    const now = this.clock();
-    const sessionOpenToday = date === getISTDateString(now) && !isTodayCandleClosed(now);
-    const memoKey = sessionOpenToday ? `${date}:pre-close` : date;
+    const isToday = date === getISTDateString(this.clock());
+    const memoKey = isToday ? `${date}:before-today` : date;
     const cached = this.regimeByDate.get(memoKey);
     if (cached) return cached;
 
@@ -50,7 +50,7 @@ export class RegimeService {
       const startDateObj = new Date(Date.UTC(y, m - 1, d - 90));
 
       const fetched = await NiftyHistoryService.getNiftyHistory(startDateObj, endDateObj);
-      const history = sessionOpenToday ? (fetched ?? []).filter((bar) => bar.date < date) : fetched;
+      const history = isToday ? (fetched ?? []).filter((bar) => bar.date < date) : fetched;
 
       if (!history || history.length < 21) {
         // Insufficient data — fail closed (not "CHOPPY = allow both sides")
