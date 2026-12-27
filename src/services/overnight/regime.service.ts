@@ -2,7 +2,7 @@ import { calculateATR } from '@/lib/atr';
 import { safeRatio } from '@/lib/math';
 import { REGIME_VOLATILITY_HIGH_THRESHOLD_PCT } from '@/config/trading-constants';
 import { NiftyHistoryService } from './nifty-history.service';
-import { getISTDateString, isTodayCandleClosed } from '@/lib/market-hours';
+import { getISTDateString } from '@/lib/market-hours';
 import type { OHLC } from '../backtest/historical.provider';
 
 // Requires 6 candles to compute a 5-day return.
@@ -25,25 +25,23 @@ export class RegimeService {
   /** Multi-date memo — backtests walk many dates and the previous single-entry cache thrashed every call. */
   private static regimeByDate = new Map<string, MarketRegime>();
   private static readonly MAX_REGIME_CACHE = 30;
-  /**
-   * When each memo entry was computed. Today's regime is recomputed after this TTL until today's
-   * candle has closed, so the 15:10 alert does not reuse a regime from a morning partial candle
-   * (review 2026-12-27). Past dates stay memoized permanently.
-   */
-  private static regimeComputedAt = new Map<string, number>();
-  private static readonly INTRADAY_REGIME_TTL_MS = 10 * 60 * 1000;
+  /** Clock seam for tests. */
+  static clock: () => Date = () => new Date();
 
   /**
-   * Fetches the broad market regime based on NIFTY 50 (^NSEI) history.
-   * Caches the result per day to avoid redundant network/CPU work.
+   * Fetches the broad market regime based on NIFTY 50 (^NSEI) daily history.
+   *
+   * TODAY = BARS BEFORE TODAY (review 2026-12-27, #446/#448 follow-ups): for today's date, today's candle is
+   * always excluded — during the session and after the close. Every run of the day therefore sees the same
+   * regime, built from yesterday's completed close, whatever the NIFTY history caches hold (they are keyed by
+   * date range with no TTL, so a post-close call could otherwise get a pre-close array with a partial or
+   * missing today bar). Bars before today are final in any cache. Past dates are unchanged.
    */
   static async getMarketRegime(date: string): Promise<MarketRegime> {
-    const cached = this.regimeByDate.get(date);
-    if (cached) {
-      const isLiveToday = date === getISTDateString() && !isTodayCandleClosed();
-      const computedAt = this.regimeComputedAt.get(date) ?? 0;
-      if (!isLiveToday || Date.now() - computedAt < this.INTRADAY_REGIME_TTL_MS) return cached;
-    }
+    const isToday = date === getISTDateString(this.clock());
+    const memoKey = isToday ? `${date}:before-today` : date;
+    const cached = this.regimeByDate.get(memoKey);
+    if (cached) return cached;
 
     try {
       // Use ^NSEI for Nifty 50. End = exclusive next UTC day so Yahoo includes `date`'s bar.
@@ -51,14 +49,11 @@ export class RegimeService {
       const endDateObj = new Date(Date.UTC(y, m - 1, d + 1));
       const startDateObj = new Date(Date.UTC(y, m - 1, d - 90));
 
-      const history = await NiftyHistoryService.getNiftyHistory(startDateObj, endDateObj);
-      
+      const fetched = await NiftyHistoryService.getNiftyHistory(startDateObj, endDateObj);
+      const history = isToday ? (fetched ?? []).filter((bar) => bar.date < date) : fetched;
+
       if (!history || history.length < 21) {
         // Insufficient data — fail closed (not "CHOPPY = allow both sides")
-        if (cached) {
-          console.warn(`[RegimeService] Insufficient NIFTY history (${history?.length ?? 0}) on refresh for ${date} — keeping the earlier regime`);
-          return cached;
-        }
         console.warn(`[RegimeService] Insufficient NIFTY history (${history?.length ?? 0}) for ${date} — unreliable`);
         return this.getUnreliableRegime();
       }
@@ -73,23 +68,16 @@ export class RegimeService {
         reliable: true,
       };
 
-      this.regimeByDate.delete(date); // re-insert so a refreshed entry is the newest for eviction
-      this.regimeByDate.set(date, regime);
-      this.regimeComputedAt.set(date, Date.now());
+      this.regimeByDate.set(memoKey, regime);
       if (this.regimeByDate.size > this.MAX_REGIME_CACHE) {
         const oldest = this.regimeByDate.keys().next().value;
-        if (oldest) {
-          this.regimeByDate.delete(oldest);
-          this.regimeComputedAt.delete(oldest);
-        }
+        if (oldest) this.regimeByDate.delete(oldest);
       }
 
       console.log(`[RegimeService] NIFTY 50 Regime for ${date}: ${trend} / ${volatility} (ATR%: ${atrPct.toFixed(2)}%)`);
       return regime;
     } catch (error) {
       console.error(`[RegimeService] Error fetching NIFTY 50 regime:`, error);
-      // A failed intraday refresh keeps the earlier same-day regime rather than failing closed.
-      if (cached) return cached;
       return this.getUnreliableRegime();
     }
   }
@@ -146,7 +134,6 @@ export class RegimeService {
 
   static clearCache(): void {
     this.regimeByDate.clear();
-    this.regimeComputedAt.clear();
   }
 
   private static calculateEMA(prices: number[], period: number): number[] {
