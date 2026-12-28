@@ -50,4 +50,18 @@ describe('simulateExit', () => {
     assert.equal(+(simulateExit(b, 0, 0, 'SHORT', 100, 102, 96, 915, 'BE_1R') * 100).toFixed(4), 0);
     assert.equal(+(simulateExit(b, 0, 0, 'SHORT', 100, 102, 96, 915, 'BASE') * 100).toFixed(4), -1);
   });
+
+  it('Amendment 2: a bar that opens through the stop exits at its open, not at the stop', () => {
+    const gap = [bar(600, 99, 100, 99, 100), bar(605, 96.5, 97, 95, 96), bar(915, 96, 96, 96, 96)];
+    assert.equal(run(gap, 'BASE'), -3.5, 'opened at 96.5 below the 98 stop -> exit 96.5, not 98');
+    const touch = [bar(600, 99, 100, 99, 100), bar(605, 99, 99.5, 97.5, 98.5), bar(915, 98.5, 98.5, 98.5, 98.5)];
+    assert.equal(run(touch, 'BASE'), -2, 'an ordinary touch still exits at the stop');
+  });
+
+  it('Amendment 2: the limit-fill bar is exempt (its open printed before the entry)', () => {
+    // SHORT limit fill inside bar 1 at 100, stop 102; bar 1 opened at 103 (above the stop) before the fill.
+    const b = [bar(600, 101, 101, 99.5, 99.8), bar(605, 103, 103, 99.8, 100.5), bar(610, 100.5, 100.8, 100, 100.2), bar(915, 100.2, 100.2, 100.2, 100.2)];
+    const r = simulateExit(b, 0, 1, 'SHORT', 100, 102, 96, 915, 'BASE');
+    assert.equal(+(r * 100).toFixed(4), -2, 'fill bar high 103 >= stop 102 -> stop at 102, not the 103 open');
+  });
 });

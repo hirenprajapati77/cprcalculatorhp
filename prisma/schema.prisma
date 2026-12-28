@@ -385,6 +385,15 @@ model TradeJournal {
   regimeSnapshotAtSignal       String?
   qualityModelVersionAtSignal  Int?
 
+  // Option quotes for the evaluation memo (§4: entry ±2 min of the journal write, exit ±2 min of 09:45).
+  // quoteAt = when the option chain holding the quote was fetched from Fyers (not when it was read from cache).
+  entryBid     Float?
+  entryAsk     Float?
+  entryQuoteAt DateTime?
+  exitBid      Float?
+  exitAsk      Float?
+  exitQuoteAt  DateTime?
+
   // Deduplication: one entry per symbol+date+signalType
   @@unique([symbol, tradeDate, signalType])
   @@index([tradeDate])
@@ -552,4 +561,24 @@ model WatchTrigger {
 
   @@unique([scanDate, symbol])
   @@index([sessionDate, status])
+}
+
+/// Signal funnel decisions (evaluation memo §4). One row per (unit, symbol, signalDate, direction, stage);
+/// a later scan of the same day overwrites state/reason. Only stages whose reasons are not otherwise stored
+/// are recorded here (eligibility/hold and instrument); other stages are rebuilt from their own tables.
+model SignalFunnelEvent {
+  id         String   @id @default(cuid())
+  unit       String // BTST | STBT | INDEX_BTST | INDEX_STBT | CPR_CE | CPR_PE
+  symbol     String
+  signalDate String // YYYY-MM-DD (IST)
+  direction  String // LONG | SHORT
+  stage      String // ELIGIBILITY | INSTRUMENT
+  state      String // DONE | NOT_APPLICABLE_BY_DESIGN | MISSING
+  reason     String // e.g. ELIGIBLE, REGIME_SUPPRESSED, RANK_LIMIT, QUALITY:..., OPTION_FOUND, NO_OPTION
+  detail     Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([unit, symbol, signalDate, direction, stage])
+  @@index([signalDate])
 }

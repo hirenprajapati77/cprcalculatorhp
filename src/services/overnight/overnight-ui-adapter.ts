@@ -7,8 +7,8 @@ import type { BtstScoreResultEnriched } from '@/services/backtest/btst.service';
 import { MarketService } from '@/services/market.service';
 import { ADVANCED_SCORE } from '@/config/trading-constants';
 
-const LONG_READY = ['STRONG_BTST', 'BTST_READY'];
-const SHORT_READY = ['STRONG_STBT', 'STBT_READY'];
+export const LONG_READY = ['STRONG_BTST', 'BTST_READY'];
+export const SHORT_READY = ['STRONG_STBT', 'STBT_READY'];
 const INDEX_READY_CLS = ['INDEX_STRONG', 'INDEX_READY'];
 
 export type OvernightUiResult = BtstScoreResultEnriched & {

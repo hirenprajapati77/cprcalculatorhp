@@ -441,6 +441,19 @@ export function startMarketCronScheduler(): void {
           true,
           deadlineMs + 30_000
         );
+        // Same window: refresh the Fyers symbol master (lot sizes) so the first option lookup of the session
+        // does not download it inline. success=false releases the claim, so a failed refresh retries next tick.
+        await runClaimedJob(
+          `lot-size-prewarm:${dateKey}`,
+          async () => {
+            const { OptionSuggestionService } = await import('@/services/option-suggestion.service');
+            const symbols = await OptionSuggestionService.prewarmLotSizes();
+            return { success: symbols > 0, symbols };
+          },
+          'lot-size-prewarm',
+          true,
+          30_000
+        );
       }
 
       // 09:00 AM IST — check Fyers authentication session and notify via Telegram if expired
@@ -481,6 +494,19 @@ export function startMarketCronScheduler(): void {
           'intraday-bars',
           true,
           CAPTURE_TODAY_DEADLINE_MS + 30_000
+        );
+      }
+
+      // 16:31–16:59 IST — evaluation memo §9 pipeline health check (once per day; Telegram only if a
+      // condition fires). Read-only.
+      if (istTime.hour === 16 && istTime.minute >= 31) {
+        await runClaimedJob(
+          `funnel-health:${dateKey}`,
+          async () => {
+            const { FunnelHealthService } = await import('@/services/journal/funnel-health.service');
+            return FunnelHealthService.run(dateKey);
+          },
+          'funnel-health'
         );
       }
 
