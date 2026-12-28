@@ -58,9 +58,9 @@ The three conditions:
   timeout of 2026-12-28).
 - **The unreproducible 2016–26 backtest claim is removed** from the `src/lib/watch-trigger.ts` header.
 
-## Memo wording to correct (needs owner approval as Amendment 5)
+## Memo wording corrected (Amendment 5, approved 2026-12-28)
 
 Appendix A, units 5 and 6, says "the top `CPR_JOURNAL_MAX_SIGNALS` after the regime gate". The code applies the
 rank limit **before** the regime gate: the top 5 by score, then the regime gate. The funnel records what the
-code does: `RANK_LIMIT` for candidates cut by the cap, and the gate reason for the rest. The appendix wording
-should be corrected to match the code. No code change is proposed.
+code does: `RANK_LIMIT` for candidates cut by the cap, and the gate reason for the rest. Amendment 5 corrects the
+appendix wording to match the code. No code change.

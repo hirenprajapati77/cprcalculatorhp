@@ -1,6 +1,6 @@
 # Pre-registration: how signals are evaluated and promoted — 2026-12-26
 
-- **Status:** Approved, including Amendments 1–4. Fixed for the duration of the evaluation.
+- **Status:** Approved, including Amendments 1–5. Fixed for the duration of the evaluation.
 - **Owner approval (original):** Hiren, **2026-12-26** ("Approved", in the Claude session, 19:13 IST).
   Locked choices: the defaults, with programme-wide error control. After merging, Hiren also confirms
   approval in a comment on the GitHub PR, so the record lives in the repository under his own account.
@@ -9,6 +9,7 @@
 - **Owner approval (Amendment 3):** Hiren, **2026-12-27** (decision delegated: "For liquid n other do whatever best
   solution", in the Claude session, 21:10 IST).
 - **Owner approval (Amendment 4):** Hiren, **2026-12-27** ("Approve", in the Claude session, 22:50 IST).
+- **Owner approval (Amendment 5):** Hiren, **2026-12-28** ("Yes", in the Claude session, 23:31 IST).
 - **Forward evidence (Track B) starts:** with signals dated after the approval date. A unit added or redefined
   by Amendment 1 starts after the amendment's approval date. For both, the first eligible NSE session is
   **2026-12-28** if approval comes before then.
@@ -379,8 +380,10 @@ Amendment 2 gap rule; the evaluation code must implement this exactly):
   score kept), at the 15:20–15:24 run (`runCprJournalJob`, `src/services/scheduler/cpr-journal.job.ts`). The
   direction comes from `inferCprJournalDirection` (`src/lib/cpr-direction.ts`). A row skipped by the
   confluence check (`validateCprSignalConfluence`) is held back, with that reason.
-- **Eligible:** the top `CPR_JOURNAL_MAX_SIGNALS` (default 5) after the regime gate (PE suppressed in a BULL or
-  unreliable regime, CE in a BEAR or unreliable regime). Every other row is held back, with its reason.
+- **Eligible:** the top `CPR_JOURNAL_MAX_SIGNALS` (default 5) **by score, then** the regime gate (PE suppressed
+  in a BULL or unreliable regime, CE in a BEAR or unreliable regime), then the confluence, sector, trigger and
+  staleness gates, as `cpr-journal.job.ts` does (Amendment 5). Candidates beyond the cap are held with reason
+  `RANK_LIMIT`; the others carry the reason of the gate that stopped them.
 - **Signal outcome:**
   - **Entry:** the underlying at the §4 entry bar.
   - **Exit:** the close of the next trading day's 09:40–09:45 bar.
@@ -531,3 +534,10 @@ These changes come from the review of #446 and #447.
    see new data.
 
 Nothing else changes.
+
+### Amendment 5 — 2026-12-28 (approved by Hiren, 2026-12-28)
+
+**Wording fix only.** Appendix A, units 5 and 6, said the CPR journal takes "the top `CPR_JOURNAL_MAX_SIGNALS`
+after the regime gate". The code applies the rank cap **before** the regime gate. The appendix now describes the
+code. No code, threshold or verdict rule changes, and the funnel (`docs/decisions/signal-funnel-2026-12-28.md`)
+records exactly this order.
