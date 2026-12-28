@@ -21,6 +21,8 @@ export interface OptionChainResult {
     expiryDate: string;
   }>;
   method: 'direct' | 'proxy';
+  /** Epoch ms when this chain was fetched from Fyers (kept through the cache; absent on pre-2026-12-28 cache entries). */
+  fetchedAt?: number;
   resolvedExpiry?: string;
   didRollover?: boolean;
 }
@@ -173,6 +175,7 @@ export class OptionChainService {
                 expiryDate: OptionChainService.getExpiryValue(e) || '',
               })),
               method: 'direct',
+              fetchedAt: Date.now(),
               ...(resolvedExpiryStr ? { resolvedExpiry: resolvedExpiryStr } : {}),
               didRollover: rollRes.didRollover,
             };
@@ -266,6 +269,7 @@ export class OptionChainService {
               expiryDate: OptionChainService.getExpiryValue(e) || '',
             })),
             method: 'proxy',
+            fetchedAt: Date.now(),
             ...(resolvedExpiryStr ? { resolvedExpiry: resolvedExpiryStr } : {}),
             didRollover: rollRes.didRollover,
           };

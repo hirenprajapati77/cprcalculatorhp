@@ -108,6 +108,9 @@ export function simulateExit(
   const done = (px: number) => (partialPx === null ? fav(px) : 0.5 * fav(partialPx) + 0.5 * fav(px));
   for (let j = fillIdx === signalIdx ? signalIdx + 1 : fillIdx; j < bars.length; j++) {
     const x = bars[j]!;
+    // Gap through the stop (evaluation memo Amendment 2): a bar after the fill bar that OPENS at or beyond
+    // the stop exits at its open — a real stop order cannot fill at the stop once price has jumped past it.
+    if (j !== fillIdx && (sign > 0 ? x.o <= stop : x.o >= stop)) return done(x.o);
     if (sign > 0 ? x.l <= stop : x.h >= stop) return done(stop);
     if (useTarget && j !== fillIdx && (sign > 0 ? x.h >= target : x.l <= target)) {
       if (model === 'HALF_1R' && partialPx === null) partialPx = fillPx + sign * R; // 1R is passed on the way

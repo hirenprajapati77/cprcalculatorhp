@@ -93,7 +93,7 @@ export class TradeJournalService {
       const tradeDate = TradeJournalService.todayMidnightIST();
 
       // Upsert — update:{} means "do nothing" if already exists today
-      await prisma.tradeJournal.upsert({
+      const row = await prisma.tradeJournal.upsert({
         where: {
           symbol_tradeDate_signalType: {
             symbol: params.symbol,
@@ -144,6 +144,9 @@ export class TradeJournalService {
         `[TradeJournal] Logged ${params.signalType}: ` +
         `${params.symbol} ${params.optionContract} @ ₹${entryCmp}`
       );
+      if (row && row.entryQuoteAt == null) {
+        await TradeJournalService.captureOptionQuote(row, 'entry');
+      }
       return true;
     } catch (err) {
       console.error('[TradeJournal] Failed to log signal:', err);
@@ -239,6 +242,50 @@ export class TradeJournalService {
         `${symbol} ${strike}${optionType}:`, err
       );
       return null;
+    }
+  }
+
+  /**
+   * Evaluation memo §4: record the option's bid/ask and when that quote was fetched from Fyers, at the
+   * journal write ('entry') and at the 09:45 snapshot ('exit'). Best effort, never throws; writes only
+   * empty columns. Underlying legs and chains without a fetch time (old cache entries) record nothing,
+   * which the scorecard treats as MISSING.
+   */
+  static async captureOptionQuote(
+    entry: {
+      id: string;
+      symbol: string;
+      optionContract: string;
+      optionStrike: number;
+      optionType: string;
+      optionExpiry: string | null;
+    },
+    phase: 'entry' | 'exit'
+  ): Promise<boolean> {
+    try {
+      if (TradeJournalService.isUnderlyingJournalLeg(entry.optionContract)) return false;
+      const { OptionChainService } = await import('@/services/option-chain.service');
+      const cleanSym = entry.symbol.toUpperCase().trim().replace('-EQ', '');
+      const chain = await OptionChainService.getOptionChain(cleanSym, false, entry.optionExpiry ?? undefined);
+      if ('error' in chain || !chain.fetchedAt) return false;
+      const opt = chain.optionsChain.find(
+        (o) => o.strikePrice === entry.optionStrike && o.optionType === entry.optionType
+      );
+      if (!opt) return false;
+      const bid = opt.bid && opt.bid > 0 ? opt.bid : null;
+      const ask = opt.ask && opt.ask > 0 ? opt.ask : null;
+      const quoteAt = new Date(chain.fetchedAt);
+      const res = await prisma.tradeJournal.updateMany({
+        where: phase === 'entry' ? { id: entry.id, entryQuoteAt: null } : { id: entry.id, exitQuoteAt: null },
+        data:
+          phase === 'entry'
+            ? { entryBid: bid, entryAsk: ask, entryQuoteAt: quoteAt }
+            : { exitBid: bid, exitAsk: ask, exitQuoteAt: quoteAt },
+      });
+      return res.count > 0;
+    } catch (err) {
+      console.warn(`[TradeJournal] ${phase} quote capture failed for ${entry.symbol} ${entry.optionContract}:`, err);
+      return false;
     }
   }
 
@@ -383,6 +430,11 @@ export class TradeJournalService {
             `${entry.symbol} ${entry.optionContract} — skipping write, will retry next slot.`
           );
           continue;
+        }
+
+        // Evaluation memo §4: exit quote (bid/ask) at the 09:45 snapshot. Best effort, once.
+        if (timeSlot === '945' && entry.exitQuoteAt == null) {
+          await TradeJournalService.captureOptionQuote(entry, 'exit');
         }
 
         // Write the snapshot column only if it is STILL null in the DB. Using updateMany

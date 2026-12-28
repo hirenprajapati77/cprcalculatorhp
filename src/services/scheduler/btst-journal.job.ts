@@ -7,7 +7,14 @@ import { OvernightService } from '@/services/overnight/overnight.service';
 import { logIndexBtstJournalEntries, logIndexStbtJournalEntries } from '@/services/overnight/index-overnight-persist';
 import { RegimeService } from '@/services/overnight/regime.service';
 import { EntryManagerService } from '@/services/overnight/entry-manager.service';
-import { selectTradableOvernightPicks, OVERNIGHT_PICK_RULES } from '@/services/overnight/overnight-ui-adapter';
+import {
+  selectTradableOvernightPicks,
+  OVERNIGHT_PICK_RULES,
+  distinctLatestScanBySymbol,
+  LONG_READY,
+  SHORT_READY,
+} from '@/services/overnight/overnight-ui-adapter';
+import { SignalFunnelService, overnightHoldReason, HOLD_REASONS, type FunnelEvent } from '@/services/journal/signal-funnel.service';
 import { VpaConfirmationService } from '@/services/vpa';
 import { calculateCPR } from '@/lib/cpr-engine';
 import { getAtrPct } from '@/lib/atr';
@@ -113,6 +120,36 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
     }
   );
 
+  // Evaluation funnel (memo §4): record why every generated candidate (latest scan row, score >= floor) was
+  // or was not eligible. Best effort — never blocks the journal.
+  const pickedIds = new Set([...topLongs, ...topShorts].map((s) => s.id));
+  const funnelEvents: FunnelEvent[] = [];
+  for (const dir of ['LONG', 'SHORT'] as const) {
+    const latest = distinctLatestScanBySymbol(todaySignals.filter((s) => s.direction === dir));
+    for (const row of latest) {
+      if ((row.overnightScore ?? 0) < OVERNIGHT_PICK_RULES.minScore) continue;
+      funnelEvents.push({
+        unit: dir === 'LONG' ? 'BTST' : 'STBT',
+        symbol: row.symbol,
+        signalDate,
+        direction: dir,
+        stage: 'ELIGIBILITY',
+        state: 'DONE',
+        reason: overnightHoldReason(row, {
+          suppressed: dir === 'LONG' ? suppressBtst : suppressStbt,
+          picked: pickedIds.has(row.id),
+          readyClasses: dir === 'LONG' ? LONG_READY : SHORT_READY,
+        }),
+        detail: { score: row.overnightScore, classification: row.classification, signalTime: row.signalTime, regime: regime.trend },
+      });
+    }
+  }
+  await SignalFunnelService.record(funnelEvents);
+  const recordGate = (symbol: string, dir: 'LONG' | 'SHORT', reason: string, detail?: Record<string, unknown>) =>
+    SignalFunnelService.record([
+      { unit: dir === 'LONG' ? 'BTST' : 'STBT', symbol, signalDate, direction: dir, stage: 'ELIGIBILITY', state: 'DONE', reason, ...(detail ? { detail } : {}) },
+    ]);
+
   const logged: string[] = [];
   const skipped: string[] = [];
 
@@ -151,6 +188,7 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
       const stockData = await MarketService.getStockData(signal.symbol);
       if (!stockData) {
         console.warn(`[BtstJournal] No market data for ${signal.symbol}; skipping ${signalType} log`);
+        await recordGate(signal.symbol, dir, 'NO_MARKET_DATA');
         return { tag: `${signal.symbol}:NO_MARKET_DATA`, didLog: false };
       }
 
@@ -161,6 +199,7 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
       // from ltp, potentially storing sl=0, target=0 in the journal.
       if (!ltp || ltp <= 0) {
         console.warn(`[BtstJournal] No LTP for ${signal.symbol}; skipping ${signalType} log`);
+        await recordGate(signal.symbol, dir, 'NO_MARKET_DATA', { why: 'no LTP' });
         return { tag: logTag, didLog: false };
       }
 
@@ -171,6 +210,7 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
       const ext = EntryManagerService.evaluateExtension(stockData, dir);
       if (!ext.eligible) {
         console.warn(`[BtstJournal] ${signal.symbol} ${signalType} skipped: ${ext.reason}`);
+        await recordGate(signal.symbol, dir, HOLD_REASONS.EXTENDED, { why: ext.reason });
         return { tag: `${logTag}:EXTENDED`, didLog: false };
       }
 
@@ -180,6 +220,7 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
         const conflict = EntryManagerService.evaluateBreakoutConflict(stockData, dir, signalRes.signals);
         if (!conflict.eligible) {
           console.warn(`[BtstJournal] ${signal.symbol} ${signalType} skipped (cross-engine conflict): ${conflict.reason}`);
+          await recordGate(signal.symbol, dir, HOLD_REASONS.DIRECTION_CONFLICT, { why: conflict.reason });
           return { tag: `${logTag}:${conflict.reason}`, didLog: false };
         }
       } catch (scanErr) {
@@ -263,6 +304,20 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
       ]
         .filter(Boolean)
         .join(',');
+
+      const noOption = TradeJournalService.isUnderlyingJournalLeg(optionName!);
+      await SignalFunnelService.record([
+        {
+          unit: dir === 'LONG' ? 'BTST' : 'STBT',
+          symbol: signal.symbol,
+          signalDate,
+          direction: dir,
+          stage: 'INSTRUMENT',
+          state: 'DONE',
+          reason: noOption ? 'NO_OPTION' : 'OPTION_FOUND',
+          detail: { contract: optionName, strike: optionStrike },
+        },
+      ]);
 
       const didLog = await TradeJournalService.logSignal({
         signalType,

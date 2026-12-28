@@ -8,6 +8,7 @@ import { optionPcrContradictsDirection } from '@/services/alert/breakout-pcr-gat
 import { cprDirectionToOptionBias, inferCprJournalDirection, validateCprSignalConfluence } from '@/lib/cpr-direction';
 import { RegimeService } from '@/services/overnight/regime.service';
 import { getAtrPct } from '@/lib/atr';
+import { SignalFunnelService, HOLD_REASONS } from '@/services/journal/signal-funnel.service';
 import { getCompletedHistory } from '@/lib/market-hours';
 
 export { inferCprJournalDirection } from '@/lib/cpr-direction';
@@ -72,14 +73,40 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
   // multiple intraday rescans). Concurrent upserts on duplicate symbols in
   // Promise.allSettled cause Prisma P2002 unique constraint violations.
   const seenSymbols = new Set<string>();
-  const topSignals = topSignalsRaw
-    .filter((s) => {
-      const sym = s.symbol.split(':')[0].trim();
-      if (seenSymbols.has(sym)) return false;
-      seenSymbols.add(sym);
-      return true;
-    })
-    .slice(0, maxSignals);
+  const dedupedSignals = topSignalsRaw.filter((s) => {
+    const sym = s.symbol.split(':')[0].trim();
+    if (seenSymbols.has(sym)) return false;
+    seenSymbols.add(sym);
+    return true;
+  });
+  const topSignals = dedupedSignals.slice(0, maxSignals);
+
+  // Evaluation funnel (memo §4): every generated candidate (score >= 75, one per symbol) gets an
+  // ELIGIBILITY row. Candidates cut by CPR_JOURNAL_MAX_SIGNALS are RANK_LIMIT; the rest are recorded at
+  // the gate that stopped them below (or ELIGIBLE when journaled). Best effort.
+  const recordCpr = (
+    signal: (typeof dedupedSignals)[number],
+    stage: 'ELIGIBILITY' | 'INSTRUMENT',
+    reason: string,
+    detail?: Record<string, unknown>
+  ) => {
+    const dir = inferCprJournalDirection(signal);
+    return SignalFunnelService.record([
+      {
+        unit: dir === 'SHORT' ? 'CPR_PE' : 'CPR_CE',
+        symbol: signal.symbol.split(':')[0].trim(),
+        signalDate: todayStr,
+        direction: dir,
+        stage,
+        state: 'DONE',
+        reason,
+        detail: { score: signal.score, regime: regime.trend, ...(detail ?? {}) },
+      },
+    ]);
+  };
+  for (const cut of dedupedSignals.slice(maxSignals)) {
+    await recordCpr(cut, 'ELIGIBILITY', HOLD_REASONS.RANK_LIMIT);
+  }
 
   if (qualifyingCount > topSignals.length) {
     console.log(
@@ -121,12 +148,14 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
         console.log(
           `[CPRJournal] ${signal.symbol} suppressed: SHORT (PE) while market regime is ${regime.trend} — skipping.`
         );
+        await recordCpr(signal, 'ELIGIBILITY', HOLD_REASONS.REGIME_SUPPRESSED);
         return { tag: `${signal.symbol}:REGIME_SUPPRESSED`, didLog: false };
       }
       if (!isBearish && suppressLong) {
         console.log(
           `[CPRJournal] ${signal.symbol} suppressed: LONG (CE) while market regime is ${regime.trend} — skipping.`
         );
+        await recordCpr(signal, 'ELIGIBILITY', HOLD_REASONS.REGIME_SUPPRESSED);
         return { tag: `${signal.symbol}:REGIME_SUPPRESSED`, didLog: false };
       }
 
@@ -138,6 +167,7 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
         console.log(
           `[CPRJournal] ${signal.symbol} skipped: ${confluenceCheck.reason} — direction ${tag} contradicted by morning signal.`
         );
+        await recordCpr(signal, 'ELIGIBILITY', HOLD_REASONS.CONFLUENCE, { why: confluenceCheck.reason });
         return { tag: `${signal.symbol}:${confluenceCheck.reason}`, didLog: false };
       }
 
@@ -147,6 +177,7 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
       const hasSectorDivergence = signal.signalSummary?.includes('SECTOR_DIVERGENCE') ?? false;
       if (hasSectorDivergence && env.SECTOR_FILTER_MODE === 'live') {
         console.log(`[CPRJournal] ${signal.symbol} skipped: sector divergence (live mode)`);
+        await recordCpr(signal, 'ELIGIBILITY', 'SECTOR_DIVERGENCE');
         return { tag: signal.symbol, didLog: false };
       }
 
@@ -182,6 +213,7 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
         console.log(
           `[CPRJournal] ${signal.symbol} not triggered: LTP ${liveLtp} vs Entry ${signal.entry} (${tag})`
         );
+        await recordCpr(signal, 'ELIGIBILITY', 'NOT_TRIGGERED', { ltp: liveLtp, entry: signal.entry });
         return { tag: signal.symbol, didLog: false };
       }
 
@@ -200,6 +232,7 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
         console.warn(
           `[CPRJournal] ${signal.symbol} skipped (${staleness.reason}): ${staleness.detail}`
         );
+        await recordCpr(signal, 'ELIGIBILITY', `STALE:${staleness.reason}`);
         return { tag: `${signal.symbol}:${staleness.reason}`, didLog: false };
       }
 
@@ -266,6 +299,14 @@ export async function runCprJournalJob(): Promise<CprJournalJobResult> {
         optionStrike = 0;
         entryCmp = liveLtp;
       }
+
+      await recordCpr(signal, 'ELIGIBILITY', HOLD_REASONS.ELIGIBLE);
+      await recordCpr(
+        signal,
+        'INSTRUMENT',
+        TradeJournalService.isUnderlyingJournalLeg(optionName) ? 'NO_OPTION' : 'OPTION_FOUND',
+        { contract: optionName, strike: optionStrike }
+      );
 
       // H-03 fix: pass cleanSym (stripped of :NSE suffix) so TradeJournal stores clean ticker
       // and morning snapshots can fetch option quotes without malformed Fyers symbols.

@@ -1,5 +1,6 @@
 import { Prisma, type OvernightSignal } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { SignalFunnelService, HOLD_REASONS, type FunnelEvent } from '@/services/journal/signal-funnel.service';
 import { env } from '@/config/env';
 import type { IndexSignalResult } from './index-discover.service';
 import { IndexDiscoverService } from './index-discover.service';
@@ -166,6 +167,71 @@ export type IndexBtstJournalResult = {
  * Refresh index BTST discover, select READY+ picks, and log CE entries to TradeJournal.
  * Runs even when the stock overnight pipeline has no tradable setups.
  */
+/**
+ * Pure: hold reason for one index candidate (latest scan row), mirroring selectTradableIndex*Picks:
+ * regime/feature gate → READY+ class → score floor → levels present → rank limit.
+ */
+export function indexHoldReason(
+  row: Pick<OvernightSignal, 'classification' | 'overnightScore' | 'entry' | 'stopLoss' | 'target'>,
+  ctx: { picked: boolean; suppressed: boolean; minScore: number }
+): string {
+  if (ctx.picked) return HOLD_REASONS.ELIGIBLE;
+  if (ctx.suppressed) return HOLD_REASONS.REGIME_SUPPRESSED;
+  if (!INDEX_STRONG_OR_READY.includes(row.classification as (typeof INDEX_STRONG_OR_READY)[number])) {
+    return HOLD_REASONS.NOT_READY;
+  }
+  if ((row.overnightScore ?? 0) < ctx.minScore) return HOLD_REASONS.NOT_READY;
+  if (row.entry == null || row.entry <= 0 || row.stopLoss == null || row.target == null) return 'MISSING_LEVELS';
+  return HOLD_REASONS.RANK_LIMIT;
+}
+
+/** Evaluation funnel (memo §4): eligibility of every index candidate (latest row per index). Best effort. */
+async function recordIndexEligibility(
+  indexSignals: OvernightSignal[],
+  picks: OvernightSignal[],
+  dir: 'LONG' | 'SHORT',
+  suppressed: boolean,
+  signalDate: string,
+  regimeTrend: string
+): Promise<void> {
+  const pickedIds = new Set(picks.map((p) => p.id));
+  const latest = distinctLatestScanBySymbol(
+    indexSignals.filter((s) => s.direction === dir && s.instrumentType === 'INDEX')
+  );
+  const events: FunnelEvent[] = latest.map((row) => ({
+    unit: dir === 'LONG' ? 'INDEX_BTST' : 'INDEX_STBT',
+    symbol: row.symbol,
+    signalDate,
+    direction: dir,
+    stage: 'ELIGIBILITY',
+    state: 'DONE',
+    reason: indexHoldReason(row, { picked: pickedIds.has(row.id), suppressed, minScore: INDEX_SCORE.READY }),
+    detail: { score: row.overnightScore, classification: row.classification, signalTime: row.signalTime, regime: regimeTrend },
+  }));
+  await SignalFunnelService.record(events);
+}
+
+async function recordIndexInstrument(
+  symbol: string,
+  dir: 'LONG' | 'SHORT',
+  signalDate: string,
+  reason: string,
+  detail: Record<string, unknown>
+): Promise<void> {
+  await SignalFunnelService.record([
+    {
+      unit: dir === 'LONG' ? 'INDEX_BTST' : 'INDEX_STBT',
+      symbol,
+      signalDate,
+      direction: dir,
+      stage: 'INSTRUMENT',
+      state: 'DONE',
+      reason,
+      detail,
+    },
+  ]);
+}
+
 export async function logIndexBtstJournalEntries(params: {
   signalDate: string;
   suppressLong: boolean;
@@ -189,6 +255,7 @@ export async function logIndexBtstJournalEntries(params: {
     take: 2,
     suppressLong,
   });
+  await recordIndexEligibility(indexSignals, picks, 'LONG', suppressLong || !env.INDEX_BTST_ENABLED, signalDate, regimeTrend);
 
   const { OptionSuggestionService } = await import('@/services/option-suggestion.service');
   const { TradeJournalService } = await import('@/services/journal/trade-journal.service');
@@ -214,6 +281,11 @@ export async function logIndexBtstJournalEntries(params: {
       signalDate
     );
 
+    const noIndexOption = Boolean(suggestion.error || !suggestion.strike || !suggestion.ltp);
+    await recordIndexInstrument(signal.symbol, 'LONG', signalDate, noIndexOption ? 'NO_OPTION' : 'OPTION_FOUND', {
+      error: suggestion.error ? `OPT_ERR_${suggestion.error}` : noIndexOption ? 'OPT_ERR_MISSING_STRIKE_OR_LTP' : null,
+      strike: suggestion.strike ?? null,
+    });
     if (suggestion.error || !suggestion.strike || !suggestion.ltp) {
       console.warn(
         `[BtstJournal] No index CE suggestion for ${signal.symbol}: ` +
@@ -323,6 +395,7 @@ export async function logIndexStbtJournalEntries(params: {
     take: 2,
     suppressShort,
   });
+  await recordIndexEligibility(indexSignals, picks, 'SHORT', suppressShort || !env.INDEX_STBT_ENABLED, signalDate, regimeTrend);
 
   const { OptionSuggestionService } = await import('@/services/option-suggestion.service');
   const { TradeJournalService } = await import('@/services/journal/trade-journal.service');
@@ -348,6 +421,11 @@ export async function logIndexStbtJournalEntries(params: {
       signalDate
     );
 
+    const noIndexOption = Boolean(suggestion.error || !suggestion.strike || !suggestion.ltp);
+    await recordIndexInstrument(signal.symbol, 'SHORT', signalDate, noIndexOption ? 'NO_OPTION' : 'OPTION_FOUND', {
+      error: suggestion.error ? `OPT_ERR_${suggestion.error}` : noIndexOption ? 'OPT_ERR_MISSING_STRIKE_OR_LTP' : null,
+      strike: suggestion.strike ?? null,
+    });
     if (suggestion.error || !suggestion.strike || !suggestion.ltp) {
       console.warn(
         `[BtstJournal] No index PE suggestion for ${signal.symbol}: ` +

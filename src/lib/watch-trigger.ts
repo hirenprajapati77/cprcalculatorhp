@@ -7,10 +7,9 @@
  *   BUY alert when the live price is at or above the trigger and not more than BUY_ZONE_PCT above it
  *   (no chasing), between FIRST_CHECK_MINUTE and LAST_TRIGGER_MINUTE. One alert per stock per watchlist.
  *
- * Evidence (2016 to 4 Dec 2026, 212 F&O stocks, costs included): entering on the previous-day-high break and
- * holding 20 sessions averaged +1.6% to +4.3% per trade for momentum leaders (54-57% winners) and beat the
- * equal-weight F&O average in every period; selling the same day lost money in every list and period.
- * Breakout-only lists beat the market only after 2021. History is not a guarantee.
+ * Evidence: none that can be reproduced from this repository. An earlier chat-only study is not committed, so
+ * no performance claim is made here. The rule runs in shadow mode (MARKET_TOOLS_TRIGGERS=shadow) and is
+ * judged as unit 11 of docs/decisions/signal-evaluation-preregistration-2026-12-26.md.
  */
 
 export const BUY_ZONE_PCT = 2.0;

@@ -385,12 +385,32 @@ export class OptionSuggestionService {
     return 1;
   }
 
-  private static async loadLotSizes(): Promise<Map<string, number>> {
+  /**
+   * Pre-open refresh of the Fyers symbol master (08:40 warm-up). Without it the first option lookup after the
+   * Redis entry expired downloads ~91k symbols inline and the 2.5 s breakout budget times out (seen
+   * 2026-12-28, SONACOMS). Returns the number of symbols cached (0 when the refresh failed). Never throws.
+   */
+  static async prewarmLotSizes(): Promise<number> {
+    try {
+      this.lastLotSizeDownloadCount = 0;
+      await this.loadLotSizes(true);
+      // Only a real download counts: on failure loadLotSizes still returns the hardcoded fallback map.
+      return this.lastLotSizeDownloadCount;
+    } catch (err) {
+      console.warn('[OptionSuggestion] symbol master prewarm failed:', err);
+      return 0;
+    }
+  }
+
+  /** Symbols parsed by the most recent successful symbol-master download (0 if none yet / failed). */
+  private static lastLotSizeDownloadCount = 0;
+
+  private static async loadLotSizes(forceRefresh = false): Promise<Map<string, number>> {
     const cacheKey = 'fyers_lot_sizes_map';
     let cachedUpstreamMap: Map<string, number> | null = null;
 
     try {
-      const cached = await CacheService.get<Record<string, number>>(cacheKey);
+      const cached = forceRefresh ? null : await CacheService.get<Record<string, number>>(cacheKey);
       if (cached && typeof cached === 'object') {
         cachedUpstreamMap = new Map(Object.entries(cached));
       }
@@ -442,9 +462,11 @@ export class OptionSuggestionService {
             if (parsedMap.size > 0) {
               // Cache ONLY upstream data (unpolluted by hardcoded fallbacks)
               const cacheObj = Object.fromEntries(parsedMap);
-              await CacheService.set(cacheKey, cacheObj, 86400);
+              // 30 h, so the daily 08:40 refresh always lands before the entry expires mid-session.
+              await CacheService.set(cacheKey, cacheObj, 30 * 3600);
               console.log(`[OptionSuggestion] Cached ${parsedMap.size} symbols lot sizes.`);
               downloadedMap = parsedMap;
+              OptionSuggestionService.lastLotSizeDownloadCount = parsedMap.size;
             } else {
               refreshFailureReason = 'empty or unparseable CSV body';
             }
