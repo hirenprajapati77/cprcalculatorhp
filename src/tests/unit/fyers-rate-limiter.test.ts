@@ -10,13 +10,15 @@ import {
   FyersBudgetExhaustedError,
   __resetFyersRateLimiterForTests,
   __setFyersDailyPersistenceForTests,
+  reportFyersRateLimitHit,
+  isFyersRateLimitPaused,
 } from '@/lib/fyers-rate-limiter';
 
-test('getFyersMaxRps defaults to 4 and clamps FYERS_MAX_RPS to 1..5', () => {
+test('getFyersMaxRps defaults to 3 and clamps FYERS_MAX_RPS to 1..5', () => {
   const prev = process.env.FYERS_MAX_RPS;
   try {
     delete process.env.FYERS_MAX_RPS;
-    assert.equal(getFyersMaxRps(), 4);
+    assert.equal(getFyersMaxRps(), 3);
 
     process.env.FYERS_MAX_RPS = '0';
     assert.equal(getFyersMaxRps(), 1);
@@ -24,22 +26,22 @@ test('getFyersMaxRps defaults to 4 and clamps FYERS_MAX_RPS to 1..5', () => {
     process.env.FYERS_MAX_RPS = '99';
     assert.equal(getFyersMaxRps(), 5);
 
-    process.env.FYERS_MAX_RPS = '3';
-    assert.equal(getFyersMaxRps(), 3);
+    process.env.FYERS_MAX_RPS = '4';
+    assert.equal(getFyersMaxRps(), 4);
 
     process.env.FYERS_MAX_RPS = 'invalid';
-    assert.equal(getFyersMaxRps(), 4);
+    assert.equal(getFyersMaxRps(), 3);
   } finally {
     if (prev === undefined) delete process.env.FYERS_MAX_RPS;
     else process.env.FYERS_MAX_RPS = prev;
   }
 });
 
-test('getFyersMaxRpm defaults to 45 and clamps FYERS_MAX_RPM to 10..50', () => {
+test('getFyersMaxRpm defaults to 40 and clamps FYERS_MAX_RPM to 10..50', () => {
   const prev = process.env.FYERS_MAX_RPM;
   try {
     delete process.env.FYERS_MAX_RPM;
-    assert.equal(getFyersMaxRpm(), 45);
+    assert.equal(getFyersMaxRpm(), 40);
 
     process.env.FYERS_MAX_RPM = '5';
     assert.equal(getFyersMaxRpm(), 10);
@@ -47,11 +49,11 @@ test('getFyersMaxRpm defaults to 45 and clamps FYERS_MAX_RPM to 10..50', () => {
     process.env.FYERS_MAX_RPM = '100';
     assert.equal(getFyersMaxRpm(), 50);
 
-    process.env.FYERS_MAX_RPM = '40';
-    assert.equal(getFyersMaxRpm(), 40);
+    process.env.FYERS_MAX_RPM = '45';
+    assert.equal(getFyersMaxRpm(), 45);
 
     process.env.FYERS_MAX_RPM = 'bad';
-    assert.equal(getFyersMaxRpm(), 45);
+    assert.equal(getFyersMaxRpm(), 40);
   } finally {
     if (prev === undefined) delete process.env.FYERS_MAX_RPM;
     else process.env.FYERS_MAX_RPM = prev;
@@ -254,5 +256,49 @@ test('B4: daily count hydration retries until Redis is ready (PM2 restart with R
     _setRedisForTesting(null);
     __setFyersDailyPersistenceForTests(false);
     __resetFyersRateLimiterForTests();
+  }
+});
+
+test('429 guard (2026-12-29): a hit pauses optional calls for 60s, dedupes within 5s, and halves pacing from the 2nd hit', async () => {
+  const prev = { rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
+  process.env.FYERS_MAX_RPS = '4';
+  process.env.FYERS_MAX_RPM = '45';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  let fake = realNow();
+  Date.now = () => fake;
+  try {
+    assert.deepEqual(reportFyersRateLimitHit('test'), { hitsToday: 1, conservative: false });
+    assert.equal(isFyersRateLimitPaused(), true);
+    assert.equal(await acquireFyersRateSlot({ priority: 'optional' }), false, 'optional skipped during the pause');
+    assert.equal(getFyersDailyUsage().used, 0, 'a skipped call is not counted');
+
+    fake += 2_000;
+    assert.deepEqual(reportFyersRateLimitHit('same response, second layer'), { hitsToday: 1, conservative: false }, 'deduped within 5s');
+
+    fake += 61_000;
+    assert.equal(isFyersRateLimitPaused(), false);
+    assert.equal(await acquireFyersRateSlot({ priority: 'optional' }), true, 'optional allowed after the pause');
+
+    fake += 10_000;
+    assert.deepEqual(reportFyersRateLimitHit('test'), { hitsToday: 2, conservative: true });
+    const usage = getFyersDailyUsage();
+    assert.equal(usage.rateLimitHits, 2);
+    assert.equal(usage.conservative, true);
+
+    // After the pause, conservative pacing: 4 rps halved to 2 -> two back-to-back calls are >= 500 ms apart.
+    fake += 61_000;
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true);
+    const t0 = realNow();
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true);
+    assert.ok(realNow() - t0 >= 450, `second call waited ${realNow() - t0} ms`);
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

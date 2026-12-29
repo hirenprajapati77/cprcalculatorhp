@@ -383,7 +383,8 @@ export function startMarketCronScheduler(): void {
       // separate from the scanner route's mixed-universe live recompute behavior.
       if (isCprJrnlOpen) {
         // H-02 fix: 120s timeout for CPR journal generation with option chain lookups
-        await runClaimedJob(`cpr-journal:${dateKey}`, runCprJournalJob, 'cpr-journal', true, 120_000);
+        // 180 s (was 120 s): leaves room for a 60 s Fyers 429 pause.
+        await runClaimedJob(`cpr-journal:${dateKey}`, runCprJournalJob, 'cpr-journal', true, 180_000);
       }
 
       // btst-journal is tied to overnight/derivatives workflow and should track
@@ -408,7 +409,8 @@ export function startMarketCronScheduler(): void {
           () => WatchTriggerService.checkPendingTriggers(),
           'watch-trigger',
           true,
-          60_000
+          // 150 s: a Fyers 429 pauses all Fyers calls for 60 s (429 guard), which must not time this job out.
+          150_000
         );
       }
 

@@ -8,7 +8,7 @@
  * Every call goes through the shared limiter: 'reserved' for the 15:10 run (keeps the last 8% of the daily
  * budget), 'optional' for the on-demand intraday index screen. Failures return null / [] and never throw.
  */
-import { requireFyersRateSlot, type FyersRatePriority } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot, reportFyersRateLimitHit, type FyersRatePriority } from '@/lib/fyers-rate-limiter';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 import { getISTDateString } from '@/lib/market-hours';
 import { isValidOhlcvGeometry } from '@/services/market-tools/historical-window-validation';
@@ -48,6 +48,7 @@ async function fetchCandles(
       10_000
     );
     if (!res.ok) {
+      if (res.status === 429) reportFyersRateLimitHit('index-fallback');
       console.warn(`[IndexFyersFallback] ${symbol} ${resolution} history HTTP ${res.status}`);
       return [];
     }

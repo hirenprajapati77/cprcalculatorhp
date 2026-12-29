@@ -15,7 +15,7 @@ import { calculateRSI } from '@/lib/rsi';
 import { detectEmaCross } from '@/lib/ema';
 import { MarketService, MarketStockData } from '../market.service';
 import { toFyersEquitySymbol } from '../fyers-quotes-batch';
-import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 import { BtstRankingService } from './btst-ranking.service';
 import { StbtRankingService } from './stbt-ranking.service';
 import { GapProbabilityService } from './gap-probability.service';
@@ -259,6 +259,7 @@ export class OvernightService {
           },
         });
         if (!res.ok) {
+          if (res.status === 429) reportFyersRateLimitHit('overnight-intraday');
           MarketService.noteFyersHttpFailure(res.status);
           console.warn(`[Overnight] Fyers 5m HTTP ${res.status} for ${fyersSymbol}`);
           return null;

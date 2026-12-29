@@ -4,7 +4,7 @@ import { FyersAuthService } from './fyers-auth.service';
 import { CacheService } from './cache.service';
 import { getSessionState } from '@/lib/market-hours';
 import { toFyersEquitySymbol } from './fyers-quotes-batch';
-import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 
 export interface OptionChainResult {
   optionsChain: Array<{
@@ -344,6 +344,12 @@ export class OptionChainService {
           await requireFyersRateSlot();
         }
         const res = await fetch(url, combinedOptions);
+        if (res.status === 429 && OptionChainService.isFyersRequest(url, options)) {
+          // Never retry a Fyers 429: every retry risks another per-minute breach (Fyers blocks the day after 3).
+          reportFyersRateLimitHit('option-chain');
+          console.warn(`[OptionChain] Fyers 429 for ${url} — not retrying (all Fyers calls paused 60s).`);
+          return res;
+        }
         if (res.status === 429) {
           console.warn(`[OptionChain] Hit 429 Rate Limit for ${url}. Retrying in ${delay}ms... (Attempt ${i + 1}/${retries})`);
           await new Promise(resolve => setTimeout(resolve, delay));

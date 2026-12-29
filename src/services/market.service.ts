@@ -18,7 +18,7 @@ import {
 import { parseFyers15mVwapAndCandle } from './overnight/fyers-intraday.util';
 import { VolumeShadowMonitorService } from './monitor/volume-shadow-monitor.service';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
-import { acquireFyersRateSlot, requireFyersRateSlot, getFyersDailyUsage } from '@/lib/fyers-rate-limiter';
+import { acquireFyersRateSlot, requireFyersRateSlot, getFyersDailyUsage, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 import { buildDataProvenance, type DataProvenance } from '@/lib/data-provenance';
 import { NSE_SECTOR_MAP, canonicalizeSector } from '@/services/market-tools/nse-sector-map';
 import {
@@ -710,6 +710,7 @@ export class MarketService {
       msg.includes('too many requests');
     if (!hit) return false;
     this.fyersRateLimitedUntilMs = Date.now() + 60_000;
+    reportFyersRateLimitHit('market-body');
     try {
       VolumeShadowMonitorService.recordFyersCooldown();
     } catch (err: unknown) {
@@ -1322,6 +1323,7 @@ export class MarketService {
     const res = await fetchWithDeadline(url, init, Math.max(1000, timeoutMs));
     if (isFyers && res.status === 429) {
       this.scanMetrics.fyers429s++;
+      reportFyersRateLimitHit('market');
     }
     return res;
   }
