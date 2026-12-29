@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added, Fixed & Hardened — 26–29 Dec: Fyers 429 Guard, Signal Funnel, Completed-Bar Regime, Liquidity/Parity & Shadow Triggers (PRs #443–#450)
+
+- **Fyers 429 Guard & Market Breadth Symbols (`fix/fyers-429-guard`):**
+  - Any Fyers HTTP `429` now pauses **all** Fyers calls for `60s` (previously only 15m calls paused); from the 2nd `429` of the day (count persisted across restarts), pacing is halved until midnight and one Telegram warning is sent.
+  - Lowered default pacing from `4 req/s` / `45 req/min` to **`3 req/s` / `40 req/min`**; option chain no longer retries after a `429`, and the Fyers login call is paced too.
+  - Raised job timeouts (`watch-trigger` `60s → 150s`, `cpr-journal` `120s → 180s`) so a 60s pause cannot cause false timeout alerts.
+  - Updated market breadth symbols for NSE renames: `GUJGASLTD → GUJENERGY`, `ICICIPRULI → ICICILIFE`.
+- **Signal Funnel Recording, Option Quotes & Health Check (`PR #449`, `dcc558bc`):**
+  - Added additive Prisma migration `20261228120000_signal_funnel` (`SignalFunnelEvent` table + 6 nullable bid/ask/`quoteAt` columns on `TradeJournal`).
+  - Records best-effort `ELIGIBILITY` and `INSTRUMENT` rows across BTST/STBT, index overnight (with `OPT_ERR_*`), and CPR journal.
+  - Added daily `FunnelHealthService` check after `16:30 IST` (alerts only on silent failures, never recorded holds), `OptionSuggestionService.prewarmLotSizes` at `08:40 IST` (`30h` cache), Amendment 2 gap-through-stop rule in `simulateExit`, and Amendment 5 docs update (rank cap before regime gate).
+  - Removed the unreproducible `2016–26` backtest claim from `src/lib/watch-trigger.ts`.
+- **Decision-Path Fixes & Completed-Bar Regime (`PRs #446, #448`):**
+  - **PR #446 (`1ac51398`):** Picked each symbol's latest scan row before filtering in stock/index journals; fixed post-15:30 VPA shadow CPR day; updated `TRADEABLE` liquidity tier to `>= ₹15 cr/day` (+ 100k-share floor); aligned alert and journal pick rules (`score >= 85`, top 2 per direction in every regime).
+  - **PR #448 (`c57b9f4d`):** Today's market regime now always uses completed bars before today (`date < today`), making it cache-proof during and after the session; cleared Redis cron claim keys between `cpr-scan-job.test.ts` subtests.
+- **Shadow Trigger Default, Warm-up Cap & Decision Memos (`PRs #443, #444, #445, #447`):**
+  - **PR #443 (`7a95f5db`):** Enforced the 3-attempt warm-up cap per symbol across resumed runs.
+  - **PR #444 (`f90966f3`):** Changed `MARKET_TOOLS_TRIGGERS` default from `'live'` to `'shadow'`, neutralized the swing alert claim, and added decision memos.
+  - **PR #445 (`3583b73b`):** Recorded sector resolution and overnight `sectorRisk` impact memo (`display-only`, `+0.06` weight on single-symbol routes).
+  - **PR #447 (`8f5dc3df`):** Added signal evaluation pre-registration memo with Amendments 1–4 and owner approvals.
+
 ### Added, Fixed & Hardened — 23–26 Dec: 15m Rotation, Holiday Gap Gate, Fyers Daily Budget, Swing BUY Triggers, Watch-Only Alerts, Golden Days & Index Fallback (PRs #436–#441)
 
 - **15m Rotation & Weekend/Holiday Gap Gate (`PRs #436, #437, #438`):**

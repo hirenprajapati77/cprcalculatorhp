@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { IntradayBarsService } from '../../services/intraday-bars.service';
 import { FyersAuthService } from '../../services/fyers-auth.service';
 import { prisma } from '../../lib/db';
+import {
+  __resetFyersRateLimiterForTests,
+  __setFyersRateLimitPauseMsForTests,
+} from '../../lib/fyers-rate-limiter';
 
 function makeValid5mCandles(dateStr: string, count: number): Array<[number, number, number, number, number, number]> {
   const baseSec = Math.floor(new Date(`${dateStr}T03:45:00.000Z`).getTime() / 1000); // 09:15 IST
@@ -159,6 +163,8 @@ test('IntradayBarsService.capture retries HTTP 429 with Retry-After and succeeds
     count: 1,
   });
 
+  __resetFyersRateLimiterForTests();
+  __setFyersRateLimitPauseMsForTests(0);
   try {
     let calls = 0;
     globalThis.fetch = (async () => {
@@ -191,6 +197,7 @@ test('IntradayBarsService.capture retries HTTP 429 with Retry-After and succeeds
     (prisma.intradayBars as unknown as { findMany: typeof origFindMany }).findMany = origFindMany;
     (prisma.intradayBars as unknown as { createMany: typeof origCreateMany }).createMany = origCreateMany;
     globalThis.fetch = origFetch;
+    __resetFyersRateLimiterForTests();
   }
 });
 
@@ -294,6 +301,8 @@ test('IntradayBarsService.capture still applies paceMs after exhausted 429 retri
     return new Response(JSON.stringify({ s: 'ok', candles: makeValid5mCandles('2026-12-09', 12) }), { status: 200 });
   }) as typeof fetch;
 
+  __resetFyersRateLimiterForTests();
+  __setFyersRateLimitPauseMsForTests(0);
   try {
     const res = await IntradayBarsService.capture('2026-12-09', '2026-12-09', {
       symbols: ['SYM429', 'SYMNEXT'],
@@ -311,6 +320,7 @@ test('IntradayBarsService.capture still applies paceMs after exhausted 429 retri
     (prisma.intradayBars as unknown as { findMany: typeof origFindMany }).findMany = origFindMany;
     (prisma.intradayBars as unknown as { createMany: typeof origCreateMany }).createMany = origCreateMany;
     globalThis.fetch = origFetch;
+    __resetFyersRateLimiterForTests();
   }
 });
 

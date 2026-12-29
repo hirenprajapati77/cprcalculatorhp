@@ -154,6 +154,10 @@ export class FyersAuthService {
       let directReachedFyers = false;
       try {
         console.log('[FyersAuthService] Attempting token generation DIRECTLY...');
+        // Fyers counts every API (not just data) toward its per-minute limit: pace the login call too.
+        // acquire (not require): login is never refused for budget reasons; it only waits for pacing/pauses.
+        const { acquireFyersRateSlot, reportFyersRateLimitHit } = await import('@/lib/fyers-rate-limiter');
+        await acquireFyersRateSlot({ priority: 'reserved' });
         const res = await fetch('https://api-t1.fyers.in/api/v3/validate-authcode', {
           method: 'POST',
           headers: {
@@ -166,6 +170,7 @@ export class FyersAuthService {
         });
 
         directReachedFyers = true;
+        if (res.status === 429) reportFyersRateLimitHit('auth-validate');
 
         if (!res.ok) {
           const bodyText = await res.text();

@@ -4,7 +4,7 @@
  * Fyers Standard plan enforces 5 requests/second, 50 requests/minute AND 5,000 requests/day
  * (https://fyers.in/api-docs/v3/getting-started/plans-and-limits/). Exceeding a limit returns 429;
  * exceeding the per-minute limit more than 3 times in a day blocks the account for the rest of the day.
- * Defaults: `FYERS_MAX_RPS=4` (clamped 1..5), `FYERS_MAX_RPM=45` (clamped 10..50),
+ * Defaults: `FYERS_MAX_RPS=3` (clamped 1..5), `FYERS_MAX_RPM=40` (clamped 10..50),
  * `FYERS_MAX_RPD=4600` (clamped 100..500000; raise only on a paid plan).
  *
  * Priority:
@@ -22,11 +22,11 @@
 import { cache, isRedisAvailable } from '@/lib/redis';
 import { getISTDateString } from '@/lib/market-hours';
 
-const DEFAULT_FYERS_MAX_RPS = 4;
+const DEFAULT_FYERS_MAX_RPS = 3; // 2026-12-29: 4 -> 3 after Fyers 429s at 4 rps (Fyers counts every API)
 const MIN_FYERS_MAX_RPS = 1;
 const MAX_FYERS_MAX_RPS = 5;
 
-const DEFAULT_FYERS_MAX_RPM = 45;
+const DEFAULT_FYERS_MAX_RPM = 40; // 2026-12-29: 45 -> 40
 const MIN_FYERS_MAX_RPM = 10;
 const MAX_FYERS_MAX_RPM = 50;
 const OPTIONAL_RESERVE_HEADROOM = 10;
@@ -84,6 +84,22 @@ let recentCallTimestamps: number[] = [];
 let dayKey = '';
 let dayCount = 0;
 let dayRefused = 0;
+
+/**
+ * 429 guard (2026-12-29). Fyers blocks API access for the rest of the day after more than three per-minute
+ * breaches, and every Fyers API counts. So any rate-limit response pauses ALL paced Fyers calls for 60 s, and
+ * from the second hit of the day the pacing is halved for the rest of the day (plus one Telegram warning).
+ */
+const RATE_LIMIT_PAUSE_MS = 60_000;
+let rateLimitPauseMs = RATE_LIMIT_PAUSE_MS;
+const RATE_LIMIT_DEDUPE_MS = 5_000; // one response seen by two layers (HTTP status + body) counts once
+const CONSERVATIVE_AFTER_HITS = 2;
+let pauseUntilMs = 0;
+let lastHitMs = 0;
+let day429 = 0;
+let conservativeDay = '';
+let warnedDay = '';
+const daily429RedisKey = (day: string) => `fyers:429:${day}`;
 let hydratedDay = '';
 let persistDaily = process.env.NODE_ENV !== 'test';
 const dailyRedisKey = (day: string) => `fyers:data-calls:${day}`;
@@ -94,6 +110,7 @@ function rollDay(now: number): void {
     dayKey = d;
     dayCount = 0;
     dayRefused = 0;
+    day429 = 0;
   }
   maybeHydrateFromRedis(d, now);
 }
@@ -113,11 +130,15 @@ function maybeHydrateFromRedis(d: string, now: number): void {
   lastHydrateAttemptMs = now;
   if (!isRedisAvailable()) return;
   hydrateInFlight = true;
-  void cache
-    .get(dailyRedisKey(d))
-    .then((v) => {
+  void Promise.all([cache.get(dailyRedisKey(d)), cache.get(daily429RedisKey(d))])
+    .then(([v, h]) => {
       const n = v === null || v === undefined ? NaN : Number(v);
       if (dayKey === d && Number.isFinite(n) && n > dayCount) dayCount = n;
+      const hits = h === null || h === undefined ? NaN : Number(h);
+      if (dayKey === d && Number.isFinite(hits) && hits > day429) {
+        day429 = hits;
+        if (day429 >= CONSERVATIVE_AFTER_HITS) conservativeDay = d;
+      }
       hydratedDay = d;
     })
     .catch(() => undefined)
@@ -127,9 +148,23 @@ function maybeHydrateFromRedis(d: string, now: number): void {
 }
 
 /** Calls granted / refused today (IST) and the daily budget — for logs and health. */
-export function getFyersDailyUsage(): { day: string; used: number; refused: number; budget: number } {
+export function getFyersDailyUsage(): {
+  day: string;
+  used: number;
+  refused: number;
+  budget: number;
+  rateLimitHits: number;
+  conservative: boolean;
+} {
   rollDay(Date.now());
-  return { day: dayKey, used: dayCount, refused: dayRefused, budget: getFyersMaxRpd() };
+  return {
+    day: dayKey,
+    used: dayCount,
+    refused: dayRefused,
+    budget: getFyersMaxRpd(),
+    rateLimitHits: day429,
+    conservative: conservativeDay === dayKey,
+  };
 }
 
 function pruneWindow(now: number): void {
@@ -148,12 +183,17 @@ export async function acquireFyersRateSlot(
   options: AcquireFyersRateSlotOptions = {}
 ): Promise<boolean> {
   const priority: FyersRatePriority = options.priority ?? 'essential';
-  const rps = getFyersMaxRps();
-  const rpm = getFyersMaxRpm();
-  const minIntervalMs = Math.ceil(1000 / rps);
-
   // Daily budget: optional calls stop at 80%, essential at 92%, reserved at 100%.
   rollDay(Date.now());
+  const conservative = conservativeDay === dayKey;
+  const rps = conservative ? Math.max(1, Math.floor(getFyersMaxRps() / 2)) : getFyersMaxRps();
+  const rpm = conservative ? Math.max(MIN_FYERS_MAX_RPM, Math.floor(getFyersMaxRpm() / 2)) : getFyersMaxRpm();
+  const minIntervalMs = Math.ceil(1000 / rps);
+
+  // During a 429 pause optional calls are skipped; essential/reserved wait for the pause to end.
+  if (priority === 'optional' && Date.now() < pauseUntilMs) {
+    return false;
+  }
   const rpd = getFyersMaxRpd();
   const dayCap =
     priority === 'optional'
@@ -180,7 +220,7 @@ export async function acquireFyersRateSlot(
   {
     const now = Date.now();
     pruneWindow(now);
-    let scheduled = Math.max(now, nextSlotMs);
+    let scheduled = Math.max(now, nextSlotMs, pauseUntilMs);
     if (recentCallTimestamps.length >= rpm) {
       const oldestInWindow = recentCallTimestamps[0];
       const rpmReadyAt = oldestInWindow + MINUTE_WINDOW_MS;
@@ -202,6 +242,51 @@ export async function acquireFyersRateSlot(
   return true;
 }
 
+/**
+ * Report a Fyers rate-limit response (HTTP 429, or a body saying "request limit"). Pauses all paced Fyers
+ * calls for 60 s; from the second hit of the IST day halves the pacing for the rest of the day and sends one
+ * Telegram warning. Hits within 5 s of each other count once. Never throws.
+ */
+export function reportFyersRateLimitHit(source: string): { hitsToday: number; conservative: boolean } {
+  const now = Date.now();
+  rollDay(now);
+  pauseUntilMs = Math.max(pauseUntilMs, now + rateLimitPauseMs);
+  if (now - lastHitMs < RATE_LIMIT_DEDUPE_MS) {
+    return { hitsToday: day429, conservative: conservativeDay === dayKey };
+  }
+  lastHitMs = now;
+  day429++;
+  if (persistDaily) {
+    void cache.incr(daily429RedisKey(dayKey), 2 * 86_400, false).catch(() => undefined);
+  }
+  if (day429 >= CONSERVATIVE_AFTER_HITS) conservativeDay = dayKey;
+  console.warn(
+    `[FyersRateLimiter] rate-limit hit #${day429} today (${source}) — all Fyers calls paused 60s` +
+      (conservativeDay === dayKey ? '; pacing halved for the rest of the day' : '')
+  );
+  if (day429 >= CONSERVATIVE_AFTER_HITS && warnedDay !== dayKey && persistDaily) {
+    warnedDay = dayKey;
+    const day = dayKey;
+    const hits = day429;
+    void import('@/services/alert/telegram.service')
+      .then(({ TelegramService }) =>
+        TelegramService.sendMessage(
+          `⚠️ <b>FYERS RATE LIMIT</b> (${day})\n\n` +
+            `${hits} rate-limit responses today. Fyers blocks API access for the rest of the day after more ` +
+            `than 3 per-minute breaches. Pacing is now halved until midnight. Avoid other Fyers API tools on ` +
+            `this account today.`
+        )
+      )
+      .catch(() => undefined);
+  }
+  return { hitsToday: day429, conservative: conservativeDay === dayKey };
+}
+
+/** True while a 429 pause is active. */
+export function isFyersRateLimitPaused(): boolean {
+  return Date.now() < pauseUntilMs;
+}
+
 /** Test-only reset of the process-wide slot pointer and rolling minute window. */
 export function __resetFyersRateLimiterForTests(): void {
   nextSlotMs = 0;
@@ -212,6 +297,17 @@ export function __resetFyersRateLimiterForTests(): void {
   hydratedDay = '';
   hydrateInFlight = false;
   lastHydrateAttemptMs = 0;
+  pauseUntilMs = 0;
+  lastHitMs = 0;
+  day429 = 0;
+  conservativeDay = '';
+  warnedDay = '';
+  rateLimitPauseMs = RATE_LIMIT_PAUSE_MS;
+}
+
+/** Test-only: override the 60s global 429 pause duration so retry tests do not sleep in real time. */
+export function __setFyersRateLimitPauseMsForTests(ms: number): void {
+  rateLimitPauseMs = ms;
 }
 
 /**

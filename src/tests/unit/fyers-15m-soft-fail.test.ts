@@ -4,6 +4,7 @@ import { MarketService } from '../../services/market.service';
 import { CacheService } from '../../services/cache.service';
 import { FyersAuthService } from '../../services/fyers-auth.service';
 import { env } from '../../config/env';
+import { __resetFyersRateLimiterForTests, isFyersRateLimitPaused, __setFyersDailyPersistenceForTests } from '../../lib/fyers-rate-limiter';
 
 test('Fyers 15m VWAP Soft-Fail Decoupling', async (t) => {
   const originalMode = env.MARKET_DATA_MODE;
@@ -13,7 +14,10 @@ test('Fyers 15m VWAP Soft-Fail Decoupling', async (t) => {
   const originalGetAccessToken = FyersAuthService.getAccessToken;
   const originalGetCredentials = FyersAuthService.getCredentials;
 
+  __setFyersDailyPersistenceForTests(false);
   const resetFyersState = () => {
+    // 2026-12-29 429 guard: a 15m 429 now pauses ALL paced Fyers calls for 60 s in the shared limiter.
+    __resetFyersRateLimiterForTests();
     MarketService.clearFyersQuoteCache();
     MarketService.clearFyersPermissionBlock();
     (MarketService as unknown as { fyersRateLimitedUntilMs: number }).fyersRateLimitedUntilMs = 0;
@@ -121,6 +125,7 @@ test('Fyers 15m VWAP Soft-Fail Decoupling', async (t) => {
       false,
       '15m HTTP 429 must NOT trip global fyersRateLimitedUntilMs'
     );
+    assert.strictEqual(isFyersRateLimitPaused(), true, '429 guard: the shared limiter pauses all Fyers calls for 60s');
   });
 
   await t.test('3. 15m returns HTTP 200 with code 429 / request limit: soft-fails without tripping breaker', async () => {
@@ -232,6 +237,11 @@ test('Fyers 15m VWAP Soft-Fail Decoupling', async (t) => {
     const stockA = await MarketService.getStockData('STOCKA', 'NSE');
     assert.ok(stockA);
     assert.strictEqual(stockA!.ltp, 100);
+
+    // 429 guard: the shared limiter now pauses Fyers for 60 s after A's 429 (B would wait, not fall back).
+    // Simulate the pause elapsing so the test does not sleep 60 s. (A's 15m call may already be skipped by the
+    // isolated 15m backoff left by earlier cases, so the pause is not asserted here; case 2 asserts it.)
+    __resetFyersRateLimiterForTests();
 
     // Symbol B runs second: must NOT be forced to Yahoo fallback!
     const stockB = await MarketService.getStockData('STOCKB', 'NSE');

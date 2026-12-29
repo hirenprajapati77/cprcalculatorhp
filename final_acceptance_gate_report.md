@@ -9,6 +9,28 @@
 
 ---
 
+## Pass 23 — 29 Dec 2026: Fyers 429 Guard, Signal Funnel, Completed-Bar Regime, Liquidity/Parity & Shadow Triggers (PRs #433–#450)
+
+| Gate | Result |
+|---|---|
+| `tsc --noEmit` | ✅ 0 errors (verified on PRs `#444`–`#449` and `fix/fyers-429-guard`) |
+| ESLint | ✅ 0 errors |
+| Regression lock | ✅ Passed |
+| Golden-days snapshot (`742` decisions) | ✅ Unchanged |
+| Production DB migrations | ✅ `29/29` up to date (`20261228120000_signal_funnel` live on `dcc558b`) |
+| Production `FunnelHealth` (`2026-12-29`) | ✅ `candidates: 9, missing: 0` → `0 issue(s)` |
+| Production `fyers_day` (`2026-12-29`) | ✅ `2,217 / 4,600` (`0` refused, `0` Yahoo fallbacks across 75 scans) |
+| Execution mode | ✅ `SHADOW` unchanged (`BREAKOUT_ALERTS=watch`, `MARKET_TOOLS_TRIGGERS=shadow`) |
+
+### Merged & Pending Changes Covered
+- **PRs #433–#438:** Overnight Fyers 5m fallback routed through limiter; `cpr-scan` timeout `280s`; official 2027 holiday calendar; cross-scan 15m rotation; `isWeekendGapDay()` (`>= 3` calendar days).
+- **PRs #439–#443:** Fyers daily cap (`FYERS_MAX_RPD=4600`), `08:40–08:57` warm-up (3-attempt cap per symbol), `WatchTrigger` swing BUY triggers, `BREAKOUT_ALERTS=watch`, daily NSE F&O refresh (`AppSettings.fnoSymbols`), index BTST Fyers backup, `OPT_ERR_*`, `08:15` Fyers login check, net Journal KPIs, golden-days CI test.
+- **PRs #444–#448:** `MARKET_TOOLS_TRIGGERS` default changed to `'shadow'`; neutralized swing claim; sector risk memo; latest-scan-row journal selection; `>= ₹15 cr/day` value-based liquidity tier; alert/journal parity (`score >= 85`, top 2/direction); completed-bar cache-proof market regime; signal evaluation pre-registration with Amendments 1–4.
+- **PR #449 (`dcc558bc`):** `SignalFunnelEvent` + nullable `TradeJournal` bid/ask/`quoteAt` columns, daily `FunnelHealthService` check (`16:30+ IST`), `OptionSuggestionService.prewarmLotSizes` (`08:40 IST`, `30h` cache), Amendment 2 gap-through-stop rule, Amendment 5 docs update.
+- **PR #450 (`fix/fyers-429-guard`):** Any Fyers HTTP `429` pauses **all** Fyers calls for `60s`; pacing halved until midnight from the 2nd `429`/day (persisted) + Telegram warning; defaults lowered to **`3 req/s` / `40 req/min`**; option-chain 429 retry removed; login call paced; `watch-trigger` (`150s`) and `cpr-journal` (`180s`) timeouts raised; breadth symbols updated (`GUJGASLTD → GUJENERGY`, `ICICIPRULI → ICICILIFE`).
+
+---
+
 ## Pass 22 — 22 Dec 2026: Replay Look-Ahead Closure & Fyers Rate-Limit Hardening (PRs #422–#431)
 
 | Gate | Result |

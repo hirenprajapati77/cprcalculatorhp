@@ -3,7 +3,7 @@ import { getISTDateString, getISTTime } from '@/lib/market-hours';
 import { getUniverseSymbolMeta } from '@/lib/scanner-session';
 import { FyersAuthService } from '@/services/fyers-auth.service';
 import { toFyersEquitySymbol } from '@/services/fyers-quotes-batch';
-import { acquireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { acquireFyersRateSlot, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 import type { Bar5, SymbolDay } from '@/lib/intraday-replay';
 
 /** Compact stored bar: [minuteOfDay(bar start), open, high, low, close, volume]. */
@@ -157,7 +157,9 @@ export class IntradayBarsService {
           break;
         }
         let res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+        // A retry after a 429 waits for the limiter's 60 s pause (acquireFyersRateSlot), so it cannot burst.
         for (let attempt = 0; res.status === 429 && attempt < MAX_429_RETRIES; attempt++) {
+          reportFyersRateLimitHit('intraday-bars');
           const waitMs = parseRetryAfterMs(res.headers.get('retry-after'), attempt);
           if (Date.now() + waitMs > deadline) break;
           await new Promise((r) => setTimeout(r, waitMs));
@@ -165,6 +167,7 @@ export class IntradayBarsService {
           res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
         }
         if (res.status === 429) {
+          reportFyersRateLimitHit('intraday-bars');
           failed++;
           if (paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
           continue;

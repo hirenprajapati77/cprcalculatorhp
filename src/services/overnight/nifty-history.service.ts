@@ -1,6 +1,6 @@
 import { getISTDateString } from '@/lib/market-hours';
 import { fetchWithDeadline } from '../../lib/fetch-with-deadline';
-import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 import { HistoricalProvider, OHLC } from '../backtest/historical.provider';
 import { FyersAuthService } from '../fyers-auth.service';
 import { isValidOhlcvGeometry } from '../market-tools/historical-window-validation';
@@ -86,6 +86,7 @@ export class NiftyHistoryService {
     );
 
     if (!res.ok) {
+      if (res.status === 429) reportFyersRateLimitHit('nifty-history');
       throw new Error(`Fyers API HTTP ${res.status}`);
     }
 

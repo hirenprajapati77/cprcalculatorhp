@@ -11,7 +11,7 @@
 import { env } from '@/config/env';
 import { prisma } from '@/lib/db';
 import { getISTTime } from '@/lib/market-hours';
-import { requireFyersRateSlot } from '@/lib/fyers-rate-limiter';
+import { requireFyersRateSlot, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
 import { FyersAuthService } from '@/services/fyers-auth.service';
 import {
@@ -138,6 +138,7 @@ export class WatchTriggerService {
           headers: { Authorization: `${appId}:${token}`, Accept: 'application/json' },
           cache: 'no-store',
         }, 10_000);
+        if (res.status === 429) reportFyersRateLimitHit('watch-trigger-quotes');
         if (!res.ok) continue;
         const parsed = parseFyersQuotesResponse((await res.json()) as FyersQuotesApiResponse, 'NSE');
         for (const [sym, q] of parsed) {
@@ -169,6 +170,7 @@ export class WatchTriggerService {
           `https://api-t1.fyers.in/data/history?symbol=${encodeURIComponent(toFyersEquitySymbol(sym, 'NSE'))}` +
           `&resolution=5&date_format=1&range_from=${dateStr}&range_to=${dateStr}&cont_flag=1`;
         const res = await fetchWithDeadline(url, { headers: { Authorization: `${appId}:${token}`, Accept: 'application/json' }, cache: 'no-store' }, 10_000);
+        if (res.status === 429) reportFyersRateLimitHit('watch-trigger-cutoff');
         if (!res.ok) continue;
         const json = (await res.json()) as { s?: string; candles?: Array<[number, number, number, number, number, number?]> };
         if (json.s !== 'ok' || !Array.isArray(json.candles)) continue;
