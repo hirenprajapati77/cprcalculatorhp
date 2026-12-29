@@ -308,7 +308,14 @@ test('429 guard: a call already queued when a new 429 arrives waits for the paus
   const prev = { rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
   process.env.FYERS_MAX_RPS = '2'; // 500 ms between calls
   process.env.FYERS_MAX_RPM = '45';
-  __setFyersDailyPersistenceForTests(false);
+  const { cache } = await import('@/lib/redis');
+  const origIncr = cache.incr;
+  let redisIncrCalls = 0;
+  cache.incr = (async (key: string) => {
+    if (key.startsWith('fyers:data-calls:')) redisIncrCalls++;
+    return redisIncrCalls;
+  }) as typeof cache.incr;
+  __setFyersDailyPersistenceForTests(true);
   __resetFyersRateLimiterForTests();
   __setFyersRateLimitPauseMsForTests(1_000);
   try {
@@ -321,7 +328,12 @@ test('429 guard: a call already queued when a new 429 arrives waits for the paus
     assert.equal(await queued, true);
     assert.ok(Date.now() - t0 >= 1_050, `queued essential call ran at +${Date.now() - t0} ms, inside the pause`);
     assert.equal(await queuedOptional, false, 'a queued optional call is dropped when the pause outlasts its slot');
+    // Only the 2 actually granted calls (immediate + re-acquired essential) must hit Redis — never abandoned reservations.
+    assert.equal(redisIncrCalls, 2, `expected 2 Redis daily increments, got ${redisIncrCalls}`);
+    assert.equal(getFyersDailyUsage().used, 2);
   } finally {
+    cache.incr = origIncr;
+    __setFyersDailyPersistenceForTests(false);
     __resetFyersRateLimiterForTests();
     for (const [k, v] of [['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
       if (v === undefined) delete process.env[k];

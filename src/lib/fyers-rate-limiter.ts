@@ -233,10 +233,8 @@ export async function acquireFyersRateSlot(
     waitMs = scheduled - now;
   }
 
+  const reservedDay = dayKey;
   dayCount++;
-  if (persistDaily) {
-    void cache.incr(dailyRedisKey(dayKey), 2 * 86_400, false).catch(() => undefined);
-  }
 
   if (waitMs > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
@@ -251,6 +249,10 @@ export async function acquireFyersRateSlot(
     if (idx >= 0) recentCallTimestamps.splice(idx, 1);
     if (priority === 'optional') return false;
     return acquireFyersRateSlot(options);
+  }
+  // Persist the daily call count only once the slot is actually granted (never for abandoned reservations).
+  if (persistDaily) {
+    void cache.incr(dailyRedisKey(reservedDay), 2 * 86_400, false).catch(() => undefined);
   }
   return true;
 }
