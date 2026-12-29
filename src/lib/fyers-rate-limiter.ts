@@ -91,6 +91,7 @@ let dayRefused = 0;
  * from the second hit of the day the pacing is halved for the rest of the day (plus one Telegram warning).
  */
 const RATE_LIMIT_PAUSE_MS = 60_000;
+let rateLimitPauseMs = RATE_LIMIT_PAUSE_MS;
 const RATE_LIMIT_DEDUPE_MS = 5_000; // one response seen by two layers (HTTP status + body) counts once
 const CONSERVATIVE_AFTER_HITS = 2;
 let pauseUntilMs = 0;
@@ -249,7 +250,7 @@ export async function acquireFyersRateSlot(
 export function reportFyersRateLimitHit(source: string): { hitsToday: number; conservative: boolean } {
   const now = Date.now();
   rollDay(now);
-  pauseUntilMs = Math.max(pauseUntilMs, now + RATE_LIMIT_PAUSE_MS);
+  pauseUntilMs = Math.max(pauseUntilMs, now + rateLimitPauseMs);
   if (now - lastHitMs < RATE_LIMIT_DEDUPE_MS) {
     return { hitsToday: day429, conservative: conservativeDay === dayKey };
   }
@@ -301,6 +302,12 @@ export function __resetFyersRateLimiterForTests(): void {
   day429 = 0;
   conservativeDay = '';
   warnedDay = '';
+  rateLimitPauseMs = RATE_LIMIT_PAUSE_MS;
+}
+
+/** Test-only: override the 60s global 429 pause duration so retry tests do not sleep in real time. */
+export function __setFyersRateLimitPauseMsForTests(ms: number): void {
+  rateLimitPauseMs = ms;
 }
 
 /**
