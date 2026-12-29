@@ -41,3 +41,9 @@ test('Sector Heatmap sector precedence (Fix 1)', async (t) => {
     assert.strictEqual(resultNull, 'Other');
   });
 });
+
+test('renamed NSE symbols keep their sector (ICICIPRULI -> ICICILIFE, GUJGASLTD -> GUJENERGY)', () => {
+  assert.strictEqual(getSymbolSector('ICICILIFE'), getSymbolSector('ICICIPRULI'));
+  assert.strictEqual(getSymbolSector('ICICILIFE'), 'FINANCIAL SERVICES');
+  assert.notStrictEqual(getSymbolSector('GUJENERGY'), 'OTHERS');
+});
