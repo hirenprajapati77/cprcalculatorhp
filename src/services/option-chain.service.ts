@@ -198,6 +198,11 @@ export class OptionChainService {
           }
         }
         console.warn(`[OptionChain] Direct call failed with status: ${res.status}`);
+        if (res.status === 429) {
+          // The proxy forwards to the same Fyers API: trying it now would be another request inside the 60 s
+          // pause the 429 just started (and risk another per-minute breach). Fail this lookup instead.
+          return { error: 'FYERS_RATE_LIMITED' };
+        }
       } catch (directErr) {
         console.warn(`[OptionChain] Direct call failed for ${cleanSym}:`, directErr);
       }
@@ -221,6 +226,10 @@ export class OptionChainService {
         signal: AbortSignal.timeout(6000),
       });
 
+      if (res.status === 429) {
+        reportFyersRateLimitHit('option-chain-proxy');
+        return { error: 'FYERS_RATE_LIMITED' };
+      }
       if (res.status === 401) {
         console.warn(`[OptionChain] 401 Unauthorized for ${cleanSym} on proxy fetch. Clearing token.`);
         await FyersAuthService.clearToken();

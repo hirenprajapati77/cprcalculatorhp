@@ -353,3 +353,51 @@ test('OptionChainService never caches failed rollover under _rollover key (P0-3)
   }
 });
 
+
+test('429 guard: a direct Fyers 429 does not fall through to the proxy (no second request in the pause)', async () => {
+  const originalGetAccessToken = FyersAuthService.getAccessToken;
+  const originalGetCredentials = FyersAuthService.getCredentials;
+  const originalGet = CacheService.get;
+  const originalSet = CacheService.set;
+  // @ts-expect-error test mock
+  const originalFetchWithRetry = OptionChainService.fetchWithRetry;
+  const originalFetch = global.fetch;
+  const { env } = await import('../../config/env');
+  const originalProxy = env.FYERS_AUTH_PROXY_URL;
+  const { __resetFyersRateLimiterForTests, __setFyersDailyPersistenceForTests } = await import('../../lib/fyers-rate-limiter');
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+
+  FyersAuthService.getAccessToken = async () => 'dummy_token';
+  FyersAuthService.getCredentials = () => ({ appId: 'dummy_id', secretId: '', redirectUrl: '' });
+  CacheService.get = async () => null;
+  CacheService.set = async () => {};
+  (env as { FYERS_AUTH_PROXY_URL?: string | undefined }).FYERS_AUTH_PROXY_URL = 'https://proxy.example.test';
+  let directCalls = 0;
+  let proxyCalls = 0;
+  // @ts-expect-error test mock
+  OptionChainService.fetchWithRetry = async () => {
+    directCalls++;
+    return { ok: false, status: 429, json: async () => ({ s: 'error', code: 429 }) };
+  };
+  global.fetch = (async () => {
+    proxyCalls++;
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  try {
+    const res = await OptionChainService.getOptionChain('ZZTEST429', false);
+    assert.deepStrictEqual(res, { error: 'FYERS_RATE_LIMITED' });
+    assert.strictEqual(directCalls, 1);
+    assert.strictEqual(proxyCalls, 0, 'the proxy must not be tried after a direct 429');
+  } finally {
+    FyersAuthService.getAccessToken = originalGetAccessToken;
+    FyersAuthService.getCredentials = originalGetCredentials;
+    CacheService.get = originalGet;
+    CacheService.set = originalSet;
+    // @ts-expect-error test mock
+    OptionChainService.fetchWithRetry = originalFetchWithRetry;
+    global.fetch = originalFetch;
+    (env as { FYERS_AUTH_PROXY_URL?: string | undefined }).FYERS_AUTH_PROXY_URL = originalProxy;
+    __resetFyersRateLimiterForTests();
+  }
+});

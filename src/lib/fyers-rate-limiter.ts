@@ -217,6 +217,7 @@ export async function acquireFyersRateSlot(
   }
 
   let waitMs = 0;
+  let scheduledAt = 0;
   {
     const now = Date.now();
     pruneWindow(now);
@@ -228,16 +229,30 @@ export async function acquireFyersRateSlot(
     }
     nextSlotMs = scheduled + minIntervalMs;
     recentCallTimestamps.push(scheduled);
+    scheduledAt = scheduled;
     waitMs = scheduled - now;
   }
 
+  const reservedDay = dayKey;
   dayCount++;
-  if (persistDaily) {
-    void cache.incr(dailyRedisKey(dayKey), 2 * 86_400, false).catch(() => undefined);
-  }
 
   if (waitMs > 0) {
     await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+  }
+
+  // A 429 reported while this call was waiting extends the pause. Abandon this reservation and, for
+  // essential/reserved, take a fresh paced slot after the pause, so queued calls neither reach Fyers during
+  // the cooldown nor all fire at once when it ends.
+  if (Date.now() < pauseUntilMs) {
+    dayCount = Math.max(0, dayCount - 1);
+    const idx = recentCallTimestamps.indexOf(scheduledAt);
+    if (idx >= 0) recentCallTimestamps.splice(idx, 1);
+    if (priority === 'optional') return false;
+    return acquireFyersRateSlot(options);
+  }
+  // Persist the daily call count only once the slot is actually granted (never for abandoned reservations).
+  if (persistDaily) {
+    void cache.incr(dailyRedisKey(reservedDay), 2 * 86_400, false).catch(() => undefined);
   }
   return true;
 }
