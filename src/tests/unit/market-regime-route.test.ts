@@ -34,3 +34,23 @@ test('/api/market-regime reports live trend and does not seed RegimeService memo
     RegimeService.getMarketRegime = origMemo;
   }
 });
+
+test('/api/market-regime ignores today\'s partial bar, like RegimeService (#448)', async () => {
+  const { getISTDateString } = await import('../../lib/market-hours');
+  const today = getISTDateString();
+  const orig = HistoricalProvider.getHistory;
+  const past = rising(60).map((b, i) => ({ ...b, date: `2026-0${1 + Math.floor(i / 28)}-${String((i % 28) + 1).padStart(2, '0')}` }));
+  // A crash candle today would flip the trend if it were counted.
+  const todayBar = { date: today, open: 10000, high: 10000, low: 5000, close: 5000, volume: 1 };
+  HistoricalProvider.getHistory = (async () => [...past, todayBar]) as typeof orig;
+  try {
+    const res = await GET();
+    const body = await res.json();
+    assert.equal(body.reliable, true);
+    assert.equal(body.trend, 'BULL', 'today\'s bar must not count');
+    assert.notEqual(body.asOf, today);
+    assert.equal(body.niftyClose, past[past.length - 1]!.close);
+  } finally {
+    HistoricalProvider.getHistory = orig;
+  }
+});

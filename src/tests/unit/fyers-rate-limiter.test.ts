@@ -13,6 +13,7 @@ import {
   reportFyersRateLimitHit,
   isFyersRateLimitPaused,
   __setFyersRateLimitPauseMsForTests,
+  __fyersBudgetWarnedForTests,
 } from '@/lib/fyers-rate-limiter';
 
 test('getFyersMaxRps defaults to 3 and clamps FYERS_MAX_RPS to 1..5', () => {
@@ -336,6 +337,64 @@ test('429 guard: a call already queued when a new 429 arrives waits for the paus
     __setFyersDailyPersistenceForTests(false);
     __resetFyersRateLimiterForTests();
     for (const [k, v] of [['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('daily budget warning fires once when granted calls reach 70%', async () => {
+  const prev = { rpd: process.env.FYERS_MAX_RPD, rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
+  process.env.FYERS_MAX_RPD = '100';
+  process.env.FYERS_MAX_RPS = '5';
+  process.env.FYERS_MAX_RPM = '50';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  let fake = realNow();
+  Date.now = () => fake;
+  try {
+    for (let i = 0; i < 69; i++) {
+      fake += 2_000;
+      await acquireFyersRateSlot({ priority: 'essential' });
+    }
+    assert.equal(__fyersBudgetWarnedForTests(), false, 'no warning below 70%');
+    fake += 2_000;
+    await acquireFyersRateSlot({ priority: 'essential' });
+    assert.equal(__fyersBudgetWarnedForTests(), true, 'warning at 70 of 100');
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPD', prev.rpd], ['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('a call queued across midnight IST is counted on the new day', async () => {
+  const prev = { rpd: process.env.FYERS_MAX_RPD, rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
+  process.env.FYERS_MAX_RPD = '100';
+  process.env.FYERS_MAX_RPS = '1';
+  process.env.FYERS_MAX_RPM = '50';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  // 23:59:59.500 IST on 2026-12-31 = 18:29:59.500Z
+  let fake = Date.parse('2026-12-31T18:29:59.500Z');
+  Date.now = () => fake;
+  try {
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true); // granted immediately on 12-31
+    const queued = acquireFyersRateSlot({ priority: 'essential' }); // must wait ~1s -> crosses midnight
+    fake += 1_000;
+    assert.equal(await queued, true);
+    const usage = getFyersDailyUsage();
+    assert.equal(usage.day, '2027-01-01');
+    assert.equal(usage.used, 1, 'the queued call counts on the new day');
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPD', prev.rpd], ['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }

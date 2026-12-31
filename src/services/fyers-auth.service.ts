@@ -157,7 +157,12 @@ export class FyersAuthService {
         // Fyers counts every API (not just data) toward its per-minute limit: pace the login call too.
         // acquire (not require): login is never refused for budget reasons; it only waits for pacing/pauses.
         const { acquireFyersRateSlot, reportFyersRateLimitHit } = await import('@/lib/fyers-rate-limiter');
-        await acquireFyersRateSlot({ priority: 'reserved' });
+        const granted = await acquireFyersRateSlot({ priority: 'reserved' });
+        if (!granted) {
+          // Intentional: never lock the owner out of login. One uncounted call at 100% of FYERS_MAX_RPD (4,600)
+          // still leaves room under Fyers' 5,000/day limit. Logged so it is visible.
+          console.warn('[FyersAuthService] Daily Fyers budget exhausted; sending login anyway (one uncounted call).');
+        }
         const res = await fetch('https://api-t1.fyers.in/api/v3/validate-authcode', {
           method: 'POST',
           headers: {

@@ -4,6 +4,7 @@ import {
 } from '@/lib/market-hours';
 import { alignedYahooSeriesLength } from '@/lib/yahoo-quote';
 import type { YahooFinanceChartResponse } from './index-intraday.util';
+import { toFyersUnderlyingSymbol } from '../fyers-quotes-batch';
 
 export interface StockIntradayMetrics {
   vwap: number | null;
@@ -112,5 +113,5 @@ export function parseStockIntradayMetricsFromChart(
 /** Yahoo symbol for NSE equities in historical fetches. */
 export function toYahooNseSymbol(symbol: string): string {
   if (symbol.startsWith('^')) return symbol;
-  return symbol.endsWith('.NS') ? symbol : `${symbol}.NS`;
+  return symbol.endsWith('.NS') ? symbol : `${toFyersUnderlyingSymbol(symbol)}.NS`;
 }

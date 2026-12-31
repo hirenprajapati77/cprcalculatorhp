@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { FnoUniverseCheckService } from '../../services/fno-universe-check.service';
 import { MarketService } from '../../services/market.service';
+import { prisma } from '../../lib/db';
 
 const originalFetch = global.fetch;
 const originalGetRawUniverse = MarketService.getRawUniverse;
 const originalGetStaticRawUniverse = MarketService.getStaticRawUniverse;
+const originalAppSettingsFindUnique = prisma.appSettings.findUnique;
+const originalAppSettingsUpsert = prisma.appSettings.upsert;
 
 const mockRawUniverse = [
   { symbol: 'HDFCBANK    ', name: 'HDFC Bank', sector: 'Finance', marketCap: 100, isNifty50: true, isNifty200: true, isFnO: true },
@@ -16,6 +19,8 @@ const mockRawUniverse = [
 function setupMocks(csvContent?: string, fetchOk = true, fetchStatus = 200) {
   MarketService.getRawUniverse = () => [...mockRawUniverse];
   MarketService.getStaticRawUniverse = () => [...mockRawUniverse];
+  (prisma.appSettings as unknown as { findUnique: () => Promise<null> }).findUnique = async () => null;
+  (prisma.appSettings as unknown as { upsert: () => Promise<Record<string, never>> }).upsert = async () => ({});
   global.fetch = async () => ({
     ok: fetchOk,
     status: fetchStatus,
@@ -27,6 +32,8 @@ function restoreMocks() {
   global.fetch = originalFetch;
   MarketService.getRawUniverse = originalGetRawUniverse;
   MarketService.getStaticRawUniverse = originalGetStaticRawUniverse;
+  (prisma.appSettings as unknown as { findUnique: typeof originalAppSettingsFindUnique }).findUnique = originalAppSettingsFindUnique;
+  (prisma.appSettings as unknown as { upsert: typeof originalAppSettingsUpsert }).upsert = originalAppSettingsUpsert;
   MarketService.clearDynamicFnoSymbols();
 }
 
@@ -257,6 +264,40 @@ YES BANK,YESBANK`);
     } finally {
       mockRawUniverse.pop();
     }
+  });
+
+  await t.test('maps a renamed NSE symbol (ICICILIFE) to the canonical one (ICICIPRULI)', async () => {
+    setupMocks(`UNDERLYING,SYMBOL
+HDFC BANK,HDFCBANK
+RELIANCE INDUSTRIES,RELIANCE
+ICICI PRU LIFE,ICICILIFE`);
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
+    assert.strictEqual(result.ok, true);
+    const live = MarketService.getDynamicFnoSymbols();
+    assert.ok(live?.has('ICICIPRULI'));
+    assert.ok(!live?.has('ICICILIFE'));
+  });
+
+  await t.test('refuses a list that removes more than 10% of the previous one', async () => {
+    const prev = Array.from({ length: 20 }, (_, i) => `STK${i}`);
+    MarketService.setDynamicFnoSymbols(prev);
+    // 17 of 20 kept -> 3 removed (15%)
+    setupMocks('UNDERLYING,SYMBOL\n' + prev.slice(0, 17).map((x) => `${x},${x}`).join('\n'));
+    MarketService.setDynamicFnoSymbols(prev); // setupMocks does not touch it; keep explicit
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.rejectedLargeRemoval, true);
+    assert.deepStrictEqual(result.removedSinceLast, ['STK17', 'STK18', 'STK19']);
+    assert.strictEqual(MarketService.getDynamicFnoSymbols()?.size, 20, 'previous list stays live');
+  });
+
+  await t.test('accepts a list that removes 10% or less', async () => {
+    const prev = Array.from({ length: 20 }, (_, i) => `STK${i}`);
+    MarketService.setDynamicFnoSymbols(prev);
+    setupMocks('UNDERLYING,SYMBOL\n' + prev.slice(0, 18).map((x) => `${x},${x}`).join('\n'));
+    const result = await FnoUniverseCheckService.checkDrift({ minListSize: 1 });
+    assert.strictEqual(result.ok, true);
+    assert.deepStrictEqual(result.data?.removedSinceLast, ['STK18', 'STK19']);
   });
 });
 

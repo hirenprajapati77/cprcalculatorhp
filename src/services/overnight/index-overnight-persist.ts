@@ -8,6 +8,7 @@ import { INDEX_SCORE } from './index-ranking.service';
 import {
   compareOvernightPickRows,
   distinctLatestScanBySymbol,
+  rowsFromLatestScan,
 } from './overnight-ui-adapter';
 
 const INDEX_STRONG_OR_READY = ['INDEX_STRONG', 'INDEX_READY'] as const;
@@ -103,7 +104,7 @@ export function selectTradableIndexBtstPicks(
 
   // Latest scan row per index first, then filter (a later downgrade must win over an older READY row).
   return distinctLatestScanBySymbol(
-    signals.filter((s) => s.direction === 'LONG' && s.instrumentType === 'INDEX')
+    rowsFromLatestScan(signals.filter((s) => s.instrumentType === 'INDEX')).filter((s) => s.direction === 'LONG')
   )
     .filter(
       (s) =>
@@ -140,7 +141,7 @@ export function selectTradableIndexStbtPicks(
 
   // Latest scan row per index first, then filter (a later downgrade must win over an older READY row).
   return distinctLatestScanBySymbol(
-    signals.filter((s) => s.direction === 'SHORT' && s.instrumentType === 'INDEX')
+    rowsFromLatestScan(signals.filter((s) => s.instrumentType === 'INDEX')).filter((s) => s.direction === 'SHORT')
   )
     .filter(
       (s) =>
@@ -196,7 +197,7 @@ async function recordIndexEligibility(
 ): Promise<void> {
   const pickedIds = new Set(picks.map((p) => p.id));
   const latest = distinctLatestScanBySymbol(
-    indexSignals.filter((s) => s.direction === dir && s.instrumentType === 'INDEX')
+    rowsFromLatestScan(indexSignals.filter((s) => s.instrumentType === 'INDEX')).filter((s) => s.direction === dir)
   );
   const events: FunnelEvent[] = latest.map((row) => ({
     unit: dir === 'LONG' ? 'INDEX_BTST' : 'INDEX_STBT',

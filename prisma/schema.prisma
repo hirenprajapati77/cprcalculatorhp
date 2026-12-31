@@ -550,7 +550,7 @@ model WatchTrigger {
   riskPct       Float
   stopCapped    Boolean   @default(false)
   buyZoneHigh   Float
-  status        String    @default("PENDING") // PENDING | TRIGGERED | EXPIRED | NO_DATA
+  status        String    @default("PENDING") // PENDING | TRIGGERED | EXPIRED | EXPIRED_NO_QUOTE | NO_DATA
   sawAboveZone  Boolean   @default(false)
   triggeredAt   DateTime?
   triggerLtp    Float?

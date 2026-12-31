@@ -9,6 +9,7 @@ import {
   compareLatestScanBySymbol,
   filterOvernightByUniverse,
   OVERNIGHT_PICK_RULES,
+  rowsFromLatestScan,
 } from '../../services/overnight/overnight-ui-adapter';
 import { BTST_CLOCK } from '../../lib/market-hours';
 
@@ -188,13 +189,26 @@ describe('overnight-ui-adapter (Phase H)', () => {
     assert.deepEqual(longs.map((s) => s.id), ['c1'], 'ABC (now WATCHLIST) and XYZ (now WATCH) must not be picked');
   });
 
-  it('review 2026-12-27: a newer SHORT row does not hide the latest LONG row of the same symbol', () => {
+  it('review 2026-12-31: a stock that flipped to SHORT in a later scan keeps no stale LONG pick', () => {
+    // The stock scan writes one row per symbol (its final direction). This test previously asserted the
+    // opposite (the older LONG row was picked), which let a stale opposite-direction signal through.
     const signals = [
-      makeSignal({ id: 's', symbol: 'ABC', signalTime: '15:25', direction: 'SHORT', classification: 'STBT_READY', qualityBucket: 'WATCHLIST' }),
+      makeSignal({ id: 's', symbol: 'ABC', signalTime: '15:25', direction: 'SHORT', classification: 'STBT_READY', qualityBucket: 'TRADEABLE' }),
       makeSignal({ id: 'l', symbol: 'ABC', signalTime: '15:10', direction: 'LONG' }),
+      makeSignal({ id: 'x', symbol: 'XYZ', signalTime: '15:10', direction: 'LONG' }),
     ];
-    const { longs } = selectTradableOvernightPicks(signals, { take: 2, suppressShort: true });
-    assert.deepEqual(longs.map((s) => s.id), ['l']);
+    const { longs, shorts } = selectTradableOvernightPicks(signals, { take: 2 });
+    assert.deepEqual(longs.map((s) => s.id), ['x'], 'ABC LONG from 15:10 is stale');
+    assert.deepEqual(shorts.map((s) => s.id), ['s']);
+  });
+
+  it('review 2026-12-31: rows from the same (latest) scan in both directions are both kept', () => {
+    const signals = [
+      makeSignal({ id: 'l', symbol: 'ABC', signalTime: '15:25', direction: 'LONG' }),
+      makeSignal({ id: 's', symbol: 'ABC', signalTime: '15:25', direction: 'SHORT', classification: 'STBT_READY' }),
+      makeSignal({ id: 'old', symbol: 'ABC', signalTime: '15:10', direction: 'SHORT', classification: 'STRONG_STBT', overnightScore: 99 }),
+    ];
+    assert.deepEqual(rowsFromLatestScan(signals).map((s) => s.id).sort(), ['l', 's']);
   });
 
   it('owner decision 2026-12-27: alert and journal share one pick rule set (85, top 2)', () => {

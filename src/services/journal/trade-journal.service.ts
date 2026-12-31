@@ -251,6 +251,25 @@ export class TradeJournalService {
    * empty columns. Underlying legs and chains without a fetch time (old cache entries) record nothing,
    * which the scorecard treats as MISSING.
    */
+  /** Max distance between the option-chain fetch and the entry/exit event (memo §5: ±2 minutes). */
+  static readonly OPTION_QUOTE_MAX_AGE_MS = 2 * 60_000;
+
+  /** Why a bid/ask quote is unusable for the evaluation, or null when it is usable. Pure. */
+  static optionQuoteProblem(
+    bid: number | null | undefined,
+    ask: number | null | undefined,
+    fetchedAt: number,
+    eventAt: number
+  ): string | null {
+    if (!(typeof bid === 'number' && bid > 0)) return 'no bid';
+    if (!(typeof ask === 'number' && ask > 0)) return 'no ask';
+    if (bid > ask) return `crossed (bid ${bid} > ask ${ask})`;
+    if (Math.abs(eventAt - fetchedAt) > TradeJournalService.OPTION_QUOTE_MAX_AGE_MS) {
+      return `stale (${Math.round(Math.abs(eventAt - fetchedAt) / 1000)}s from event)`;
+    }
+    return null;
+  }
+
   static async captureOptionQuote(
     entry: {
       id: string;
@@ -272,8 +291,15 @@ export class TradeJournalService {
         (o) => o.strikePrice === entry.optionStrike && o.optionType === entry.optionType
       );
       if (!opt) return false;
-      const bid = opt.bid && opt.bid > 0 ? opt.bid : null;
-      const ask = opt.ask && opt.ask > 0 ? opt.ask : null;
+      // Memo §5: a usable quote has both sides, is not crossed and is within ±2 minutes of the event.
+      // Anything else is left null so the evaluation and FunnelHealth count it as missing (review 2026-12-31).
+      const invalid = TradeJournalService.optionQuoteProblem(opt.bid, opt.ask, chain.fetchedAt, Date.now());
+      if (invalid) {
+        console.warn(`[TradeJournal] ${phase} quote not stored for ${entry.symbol} ${entry.optionContract}: ${invalid}`);
+        return false;
+      }
+      const bid = opt.bid as number;
+      const ask = opt.ask as number;
       const quoteAt = new Date(chain.fetchedAt);
       const res = await prisma.tradeJournal.updateMany({
         where: phase === 'entry' ? { id: entry.id, entryQuoteAt: null } : { id: entry.id, exitQuoteAt: null },

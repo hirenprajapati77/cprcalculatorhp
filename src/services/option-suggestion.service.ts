@@ -650,7 +650,8 @@ export class OptionSuggestionService {
     const lotSizes = await this.loadLotSizes();
     let lotSizeKey = cleanSym;
     if (lotSizeKey === 'SENSEX') lotSizeKey = 'BSESENSEX';
-    const lotSize = lotSizes.get(cleanSym) || lotSizes.get(lotSizeKey);
+    // Downloaded lot sizes use the current NSE symbol (e.g. ICICILIFE, not ICICIPRULI).
+    const lotSize = lotSizes.get(toFyersUnderlyingSymbol(cleanSym)) || lotSizes.get(cleanSym) || lotSizes.get(lotSizeKey);
     if (!lotSize) {
       return { error: 'LOT_SIZE_UNAVAILABLE' };
     }

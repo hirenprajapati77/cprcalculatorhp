@@ -1,6 +1,7 @@
 import { MarketService } from './market.service';
 import { CacheService } from './cache.service';
 import { prisma } from '@/lib/db';
+import { fromFyersUnderlyingSymbol } from './fyers-quotes-batch';
 
 const FNO_CACHE_KEY = 'fno_universe:authoritative_symbols';
 /** Redis copy lives longer than the daily refresh so a missed day never empties it. */
@@ -9,6 +10,11 @@ const FNO_CACHE_TTL_SEC = 35 * 24 * 3600;
 export const FNO_LIST_MIN = 150;
 export const FNO_LIST_MAX = 400;
 const SYMBOL_RE = /^[A-Z0-9&-]+$/;
+/**
+ * A refresh may not remove more than this share of the previously applied list in one go.
+ * NSE adds/removes a handful of stocks at a time; a bigger drop means a truncated or wrong file.
+ */
+export const FNO_MAX_REMOVED_SHARE = 0.1;
 
 
 export interface FnoUniverseDiff {
@@ -35,6 +41,20 @@ export function validateFnoList(symbols: Set<string>, minSize: number = FNO_LIST
   return null;
 }
 
+/**
+ * Rejects a list that removes too many stocks at once. Returns an error string, or null when the
+ * change is within FNO_MAX_REMOVED_SHARE (or there is no previous list to compare with).
+ */
+export function checkFnoRemovalShare(prev: Set<string> | null, removed: string[]): string | null {
+  if (!prev || prev.size === 0) return null;
+  const share = removed.length / prev.size;
+  if (share <= FNO_MAX_REMOVED_SHARE) return null;
+  return (
+    `NSE F&O list would remove ${removed.length} of ${prev.size} stocks (${(share * 100).toFixed(0)}%, ` +
+    `limit ${(FNO_MAX_REMOVED_SHARE * 100).toFixed(0)}%); not applied, previous list kept`
+  );
+}
+
 /** Difference between the previously applied list and a new one (sorted). */
 export function diffFnoLists(prev: Set<string> | null, next: Set<string>): { added: string[]; removed: string[] } {
   if (!prev || prev.size === 0) return { added: [], removed: [] };
@@ -57,7 +77,14 @@ export async function loadFnoListFromDb(): Promise<string[] | null> {
 
 export class FnoUniverseCheckService {
   /** `minListSize` exists for unit tests with tiny CSV fixtures; production always uses FNO_LIST_MIN. */
-  static async checkDrift(options: { minListSize?: number } = {}): Promise<{ ok: boolean; data?: FnoUniverseDiff; error?: string }> {
+  static async checkDrift(options: { minListSize?: number } = {}): Promise<{
+    ok: boolean;
+    data?: FnoUniverseDiff;
+    error?: string;
+    /** True when the list was refused because it removed more than FNO_MAX_REMOVED_SHARE. */
+    rejectedLargeRemoval?: boolean;
+    removedSinceLast?: string[];
+  }> {
     try {
       const res = await fetch('https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv', {
         headers: {
@@ -92,7 +119,8 @@ export class FnoUniverseCheckService {
           const symbol = cols[1].trim().toUpperCase();
           if (symbol === 'SYMBOL' || symbol === '') continue;
           if (indexDerivatives.includes(symbol)) continue; // Filter out known indices just in case
-          nseSymbols.add(symbol);
+          // Renamed stocks (ICICILIFE) map to the app's canonical symbol (ICICIPRULI).
+          nseSymbols.add(fromFyersUnderlyingSymbol(symbol));
         }
       }
 
@@ -105,8 +133,12 @@ export class FnoUniverseCheckService {
       // Previously applied list: runtime set, else the durable DB copy.
       const prevRuntime = MarketService.getDynamicFnoSymbols();
       const prevDb = prevRuntime ? null : await loadFnoListFromDb();
-      const previous = prevRuntime ?? (prevDb ? new Set(prevDb) : null);
+      const previous = prevRuntime ?? (prevDb ? new Set(prevDb.map((x) => fromFyersUnderlyingSymbol(x))) : null);
       const sinceLast = diffFnoLists(previous, nseSymbols);
+      const tooManyRemoved = checkFnoRemovalShare(previous, sinceLast.removed);
+      if (tooManyRemoved) {
+        return { ok: false, error: tooManyRemoved, rejectedLargeRemoval: true, removedSinceLast: sinceLast.removed };
+      }
 
       const rawUniverse = MarketService.getStaticRawUniverse
         ? MarketService.getStaticRawUniverse()
@@ -191,6 +223,20 @@ export async function runDailyFnoUniverseRefresh(): Promise<{
   const result = await FnoUniverseCheckService.checkDrift();
   if (!result.ok || !result.data) {
     console.warn(`[FnoUniverse] Daily refresh failed: ${result.error}`);
+    if (result.rejectedLargeRemoval) {
+      try {
+        const { TelegramService, escapeTelegramHtml } = await import('@/services/alert/telegram.service');
+        const sample = (result.removedSinceLast ?? []).slice(0, 30).join(', ');
+        await TelegramService.sendMessage(
+          `⚠️ <b>F&amp;O LIST UPDATE REFUSED</b> (NSE)\n\n` +
+            `${escapeTelegramHtml(result.error ?? '')}\n` +
+            (sample ? `• Would remove: <code>${escapeTelegramHtml(sample)}</code>\n` : '') +
+            `\n<i>Scanner keeps yesterday's list. Check NSE's fo_mktlots.csv; if the change is real, it needs a manual update.</i>`
+        );
+      } catch (tgErr) {
+        console.warn('[FnoUniverse] Failed to send refusal Telegram:', tgErr instanceof Error ? tgErr.message : tgErr);
+      }
+    }
     return { success: false, message: result.error ?? 'unknown error' };
   }
   const { addedSinceLast: added, removedSinceLast: removed, nseListCount } = result.data;
