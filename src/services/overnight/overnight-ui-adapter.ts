@@ -183,6 +183,23 @@ export function distinctLatestScanBySymbol<T extends OvernightPickRow & { symbol
   return [...best.values()];
 }
 
+/**
+ * Keep only the rows from each symbol's latest scan, across BOTH directions. A stock scan writes one row per
+ * symbol (its final direction), so a stock that flipped LONG at 15:00 -> SHORT at 15:05 must not keep its
+ * older LONG row in the LONG selection (review 2026-12-31). Index discovery writes a LONG and a SHORT row in
+ * the same scan; both share the latest signalTime and are both kept. Apply before any per-direction filter.
+ */
+export function rowsFromLatestScan<T extends OvernightPickRow & { symbol: string }>(signals: T[]): T[] {
+  const latest = new Map<string, string>();
+  for (const s of signals) {
+    const key = s.symbol.trim();
+    const t = s.signalTime ?? '';
+    const prev = latest.get(key);
+    if (prev === undefined || t > prev) latest.set(key, t);
+  }
+  return signals.filter((s) => (s.signalTime ?? '') === latest.get(s.symbol.trim()));
+}
+
 /** @deprecated Use distinctLatestScanBySymbol — input must be latest-scan sorted. */
 export const distinctHighestScoreBySymbol = distinctLatestScanBySymbol;
 
@@ -196,8 +213,8 @@ export const OVERNIGHT_PICK_RULES = { minScore: 85, take: 2 } as const;
 
 /**
  * Journal-aligned alert picks: TRADEABLE + READY+ + score floor.
- * Each symbol's LATEST scan row (per direction) is chosen first and only then filtered, so a stock
- * that a later scan downgraded is not picked from an older TRADEABLE row (review 2026-12-27).
+ * Each symbol's LATEST scan (across both directions) is chosen first and only then filtered, so a stock
+ * that a later scan downgraded or flipped is not picked from an older TRADEABLE row (reviews 2026-12-27, 12-31).
  */
 export function selectTradableOvernightPicks(
   signals: OvernightSignal[],
@@ -210,10 +227,11 @@ export function selectTradableOvernightPicks(
 ) {
   const minScore = opts.minScore ?? ADVANCED_SCORE.READY;
   const take = opts.take ?? 5;
+  const current = rowsFromLatestScan(signals);
 
   const longs = opts.suppressLong
     ? []
-    : distinctLatestScanBySymbol(signals.filter((s) => s.direction === 'LONG'))
+    : distinctLatestScanBySymbol(current.filter((s) => s.direction === 'LONG'))
         .filter(
           (s) =>
             s.qualityBucket === 'TRADEABLE' &&
@@ -225,7 +243,7 @@ export function selectTradableOvernightPicks(
 
   const shorts = opts.suppressShort
     ? []
-    : distinctLatestScanBySymbol(signals.filter((s) => s.direction === 'SHORT'))
+    : distinctLatestScanBySymbol(current.filter((s) => s.direction === 'SHORT'))
         .filter(
           (s) =>
             s.qualityBucket === 'TRADEABLE' &&

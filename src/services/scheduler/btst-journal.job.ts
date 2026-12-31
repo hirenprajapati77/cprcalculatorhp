@@ -11,6 +11,7 @@ import {
   selectTradableOvernightPicks,
   OVERNIGHT_PICK_RULES,
   distinctLatestScanBySymbol,
+  rowsFromLatestScan,
   LONG_READY,
   SHORT_READY,
 } from '@/services/overnight/overnight-ui-adapter';
@@ -124,8 +125,9 @@ export async function runBtstJournalJob(): Promise<BtstJournalJobResult> {
   // or was not eligible. Best effort — never blocks the journal.
   const pickedIds = new Set([...topLongs, ...topShorts].map((s) => s.id));
   const funnelEvents: FunnelEvent[] = [];
+  const currentRows = rowsFromLatestScan(todaySignals);
   for (const dir of ['LONG', 'SHORT'] as const) {
-    const latest = distinctLatestScanBySymbol(todaySignals.filter((s) => s.direction === dir));
+    const latest = distinctLatestScanBySymbol(currentRows.filter((s) => s.direction === dir));
     for (const row of latest) {
       if ((row.overnightScore ?? 0) < OVERNIGHT_PICK_RULES.minScore) continue;
       funnelEvents.push({

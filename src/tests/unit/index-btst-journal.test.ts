@@ -184,5 +184,15 @@ describe('selectTradableIndexStbtPicks', () => {
       assert.ok(tag === 'SHORT');
     });
   });
+
+  it('review 2026-12-31: index LONG and SHORT rows from the same scan both stay eligible; older rows do not', () => {
+    const rows = [
+      indexSignal({ id: 'nl', symbol: 'NIFTY', signalTime: '15:20', direction: 'LONG', classification: 'INDEX_READY' }),
+      indexSignal({ id: 'ns', symbol: 'NIFTY', signalTime: '15:20', direction: 'SHORT', classification: 'INDEX_READY', stopLoss: 24100, target: 23800 }),
+      indexSignal({ id: 'bl', symbol: 'BANKNIFTY', signalTime: '15:10', direction: 'LONG', classification: 'INDEX_STRONG' }),
+      indexSignal({ id: 'bs', symbol: 'BANKNIFTY', signalTime: '15:20', direction: 'SHORT', classification: 'INDEX_WATCH', overnightScore: 60 }),
+    ];
+    assert.deepEqual(selectTradableIndexBtstPicks(rows, { take: 2 }).map((p) => p.id), ['nl'], 'BANKNIFTY LONG at 15:10 is stale');
+  });
 });
 

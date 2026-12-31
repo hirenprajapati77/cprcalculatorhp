@@ -371,3 +371,32 @@ test('daily budget warning fires once when granted calls reach 70%', async () =>
     }
   }
 });
+
+test('a call queued across midnight IST is counted on the new day', async () => {
+  const prev = { rpd: process.env.FYERS_MAX_RPD, rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
+  process.env.FYERS_MAX_RPD = '100';
+  process.env.FYERS_MAX_RPS = '1';
+  process.env.FYERS_MAX_RPM = '50';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const realNow = Date.now;
+  // 23:59:59.500 IST on 2026-12-31 = 18:29:59.500Z
+  let fake = Date.parse('2026-12-31T18:29:59.500Z');
+  Date.now = () => fake;
+  try {
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true); // granted immediately on 12-31
+    const queued = acquireFyersRateSlot({ priority: 'essential' }); // must wait ~1s -> crosses midnight
+    fake += 1_000;
+    assert.equal(await queued, true);
+    const usage = getFyersDailyUsage();
+    assert.equal(usage.day, '2027-01-01');
+    assert.equal(usage.used, 1, 'the queued call counts on the new day');
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPD', prev.rpd], ['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

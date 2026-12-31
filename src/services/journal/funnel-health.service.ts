@@ -14,7 +14,7 @@
  *     ELIGIBILITY row, or an option journal leg without an entry quote.
  */
 import { prisma } from '@/lib/db';
-import { LONG_READY, SHORT_READY, distinctLatestScanBySymbol, OVERNIGHT_PICK_RULES } from '@/services/overnight/overnight-ui-adapter';
+import { LONG_READY, SHORT_READY, distinctLatestScanBySymbol, rowsFromLatestScan, OVERNIGHT_PICK_RULES } from '@/services/overnight/overnight-ui-adapter';
 import { STOCK_OVERNIGHT_INSTRUMENT_WHERE } from '@/lib/overnight-instrument-filter';
 
 export interface FunnelHealthInput {
@@ -63,7 +63,7 @@ export class FunnelHealthService {
       }),
       db.tradeJournal.findMany({
         where: { tradeDate: { gte: new Date(`${signalDate}T00:00:00+05:30`), lt: new Date(`${signalDate}T23:59:59+05:30`) } },
-        select: { signalType: true, optionContract: true, entryQuoteAt: true },
+        select: { signalType: true, optionContract: true, entryQuoteAt: true, entryBid: true, entryAsk: true },
       }),
       db.overnightSignal.findMany({ where: { signalDate, ...STOCK_OVERNIGHT_INSTRUMENT_WHERE } }),
     ]);
@@ -84,8 +84,9 @@ export class FunnelHealthService {
     const recorded = new Set(stockRows.map((f) => `${f.symbol}:${f.direction}`));
     let generatedStock = 0;
     let missingStock = 0;
+    const currentOvernight = rowsFromLatestScan(overnight);
     for (const dir of ['LONG', 'SHORT'] as const) {
-      for (const row of distinctLatestScanBySymbol(overnight.filter((s) => s.direction === dir))) {
+      for (const row of distinctLatestScanBySymbol(currentOvernight.filter((s) => s.direction === dir))) {
         if ((row.overnightScore ?? 0) < OVERNIGHT_PICK_RULES.minScore) continue;
         generatedStock++;
         if (!recorded.has(`${row.symbol}:${dir}`)) missingStock++;
@@ -94,7 +95,11 @@ export class FunnelHealthService {
 
     const { TradeJournalService } = await import('@/services/journal/trade-journal.service');
     const optionLegs = journal.filter((j) => !TradeJournalService.isUnderlyingJournalLeg(j.optionContract));
-    const missingQuotes = optionLegs.filter((j) => j.entryQuoteAt == null).length;
+    // A quote counts only if it is complete and not crossed (rows from before 2026-12-31 could hold one-sided
+    // or crossed quotes with a timestamp).
+    const missingQuotes = optionLegs.filter(
+      (j) => j.entryQuoteAt == null || !(j.entryBid != null && j.entryAsk != null && j.entryBid > 0 && j.entryBid <= j.entryAsk)
+    ).length;
 
     // Compare like with like: later scans (after the CPR journal's last run) add candidates the
     // journal never saw, which made the logged count look short (12-30: 6 scanned vs 4 recorded).

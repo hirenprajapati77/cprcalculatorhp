@@ -254,11 +254,18 @@ export async function acquireFyersRateSlot(
     if (priority === 'optional') return false;
     return acquireFyersRateSlot(options);
   }
+  // A call that waited across midnight IST belongs to the new day: count it there, not on yesterday's key.
+  let grantedDay = reservedDay;
+  rollDay(Date.now());
+  if (dayKey !== reservedDay) {
+    grantedDay = dayKey;
+    dayCount++;
+  }
   // Persist the daily call count only once the slot is actually granted (never for abandoned reservations).
   if (persistDaily) {
-    void cache.incr(dailyRedisKey(reservedDay), 2 * 86_400, false).catch(() => undefined);
+    void cache.incr(dailyRedisKey(grantedDay), 2 * 86_400, false).catch(() => undefined);
   }
-  maybeWarnBudget(reservedDay);
+  maybeWarnBudget(grantedDay);
   return true;
 }
 
