@@ -99,3 +99,37 @@ describe('evaluateFunnelHealth (memo §9)', () => {
     assert.equal(evaluateFunnelHealth({ ...ok, missing: 1 }).length, 0, 'exactly 10% does not fire');
   });
 });
+
+describe('FunnelHealthService.collect CPR scan count', () => {
+  it('counts only scan rows written up to the CPR journal run', async () => {
+    const { FunnelHealthService } = await import('../../services/journal/funnel-health.service');
+    const savedDb = FunnelHealthService.db;
+    const run = new Date('2026-12-30T04:00:00Z');
+    let funnelRows: unknown[] = [
+      { unit: 'CPR_CE', stage: 'ELIGIBILITY', reason: 'REGIME_SUPPRESSED', symbol: 'A', direction: 'LONG', updatedAt: run, detail: null },
+      { unit: 'CPR_PE', stage: 'ELIGIBILITY', reason: 'RANK_LIMIT', symbol: 'B', direction: 'SHORT', updatedAt: run, detail: null },
+    ];
+    const scanRows = [
+      { symbol: 'A', createdAt: new Date(run.getTime() - 60_000) },
+      { symbol: 'B', createdAt: new Date(run.getTime() - 60_000) },
+      { symbol: 'C', createdAt: new Date(run.getTime() + 3_600_000) }, // later scan, after the journal ran
+    ];
+    FunnelHealthService.db = (() => ({
+      signalFunnelEvent: { findMany: async () => funnelRows },
+      scannerResult: { findMany: async () => scanRows },
+      tradeJournal: { findMany: async () => [] },
+      overnightSignal: { findMany: async () => [] },
+    })) as unknown as typeof FunnelHealthService.db;
+    try {
+      const input = await FunnelHealthService.collect('2026-12-30');
+      assert.equal(input.cprScanCandidates, 2);
+      assert.equal(input.cprFunnelRows, 2);
+      // Without any CPR rows every scan row counts (the "did the journal run?" alert).
+      funnelRows = [];
+      const none = await FunnelHealthService.collect('2026-12-30');
+      assert.equal(none.cprScanCandidates, 3);
+    } finally {
+      FunnelHealthService.db = savedDb;
+    }
+  });
+});

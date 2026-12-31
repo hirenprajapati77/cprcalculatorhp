@@ -4,6 +4,7 @@ import { CacheService } from '../cache.service';
 import { getISTTime, isMarketOpen } from '../../lib/market-hours';
 import { alignedYahooSeriesLength } from '../../lib/yahoo-quote';
 import { fetchWithDeadline } from '@/lib/fetch-with-deadline';
+import { toFyersUnderlyingSymbol } from '../fyers-quotes-batch';
 
 export interface OHLC {
   date: string; // YYYY-MM-DD
@@ -172,7 +173,7 @@ export class HistoricalProvider {
   private static async getLiveHistory(symbol: string, startDate: Date, endDate: Date): Promise<OHLC[]> {
     const period1 = Math.floor(startDate.getTime() / 1000);
     const period2 = Math.floor(endDate.getTime() / 1000);
-    const yahooSymbol = symbol.startsWith('^') ? symbol : `${symbol}.NS`;
+    const yahooSymbol = symbol.startsWith('^') ? symbol : `${toFyersUnderlyingSymbol(symbol)}.NS`;
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?period1=${period1}&period2=${period2}&interval=1d`;
 
     // Retry and Timeout mechanism

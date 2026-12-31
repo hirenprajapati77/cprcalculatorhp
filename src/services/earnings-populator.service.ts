@@ -4,6 +4,7 @@ import { TelegramService, escapeTelegramHtml } from '@/services/alert/telegram.s
 import { getISTDateString } from '@/lib/market-hours';
 import YahooFinance from 'yahoo-finance2';
 import { withTimeout } from '@/lib/with-timeout';
+import { toFyersUnderlyingSymbol } from './fyers-quotes-batch';
 
 const MONTH_MAP: Record<string, string> = {
   Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
@@ -174,7 +175,7 @@ export class EarningsPopulatorService {
       const chunk = missingSymbols.slice(i, i + chunkSize);
       await Promise.all(chunk.map(async (symbol) => {
         try {
-          const yfSymbol = `${symbol}.NS`;
+          const yfSymbol = `${toFyersUnderlyingSymbol(symbol)}.NS`;
           const quote = await withTimeout(
             yahoo.quoteSummary(yfSymbol, { modules: ['calendarEvents'] }),
             yahooTimeoutMs,

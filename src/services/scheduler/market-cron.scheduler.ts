@@ -194,7 +194,9 @@ export async function checkFyersSession(now: Date = new Date()): Promise<FyersSe
     const msg =
       `⚠️ <b>FYERS SESSION EXPIRED</b>\n\n` +
       `The daily Fyers broker token has expired.\n` +
-      `Please visit ${settingsLink} and click <b>Connect Fyers</b> to enable real-time option chains for today's 15:20 scan.`;
+      `Please visit ${settingsLink} and click <b>Connect Fyers</b>.\n` +
+      `Log in before 08:40 if you can: the pre-open warm-up and the 09:15 scans then run on Fyers data instead of Yahoo, ` +
+      `and option chains work for the afternoon scans.`;
     const sent = await sendAlertSafely(msg);
     if (sent) console.log('[MarketCronScheduler] Dispatched Fyers session missing alert to Telegram.');
     return { status: 'MISSING', alertSent: sent, sent, success: sent, message: msg };
@@ -204,7 +206,9 @@ export async function checkFyersSession(now: Date = new Date()): Promise<FyersSe
     const msg =
       `⚠️ <b>FYERS SESSION EXPIRED</b>\n\n` +
       `The daily Fyers broker token has expired.\n` +
-      `Please visit ${settingsLink} and click <b>Connect Fyers</b> to enable real-time option chains for today's 15:20 scan.`;
+      `Please visit ${settingsLink} and click <b>Connect Fyers</b>.\n` +
+      `Log in before 08:40 if you can: the pre-open warm-up and the 09:15 scans then run on Fyers data instead of Yahoo, ` +
+      `and option chains work for the afternoon scans.`;
     const sent = await sendAlertSafely(msg);
     if (sent) console.log('[MarketCronScheduler] Dispatched Fyers session expiry alert to Telegram.');
     return { status: 'EXPIRED', alertSent: sent, sent, success: sent, message: msg };

@@ -14,7 +14,7 @@ import { getAtrPct } from '@/lib/atr';
 import { calculateRSI } from '@/lib/rsi';
 import { detectEmaCross } from '@/lib/ema';
 import { MarketService, MarketStockData } from '../market.service';
-import { toFyersEquitySymbol } from '../fyers-quotes-batch';
+import { toFyersEquitySymbol, toFyersUnderlyingSymbol } from '../fyers-quotes-batch';
 import { requireFyersRateSlot, reportFyersRateLimitHit } from '@/lib/fyers-rate-limiter';
 import { BtstRankingService } from './btst-ranking.service';
 import { StbtRankingService } from './stbt-ranking.service';
@@ -131,7 +131,7 @@ export class OvernightService {
 
     if (mode === 'live') {
       const symbol = stock.symbol;
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}.NS?interval=5m&range=1d`;
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${toFyersUnderlyingSymbol(symbol)}.NS?interval=5m&range=1d`;
 
       const fetchYahoo = async (): Promise<OvernightIntradayMetrics> => {
         const controller = new AbortController();

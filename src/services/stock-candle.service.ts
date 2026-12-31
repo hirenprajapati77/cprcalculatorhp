@@ -1,6 +1,7 @@
 import YahooFinance from 'yahoo-finance2';
 import { prisma } from '@/lib/db';
 import { getISTDateString, isTodayCandleClosed } from '@/lib/market-hours';
+import { toFyersUnderlyingSymbol } from './fyers-quotes-batch';
 
 const yf = new YahooFinance({ suppressNotices: ['yahooSurvey', 'ripHistorical'] });
 
@@ -37,7 +38,8 @@ export function toYahooTicker(symbol: string, market: 'NSE' | 'BSE' = 'NSE'): st
   if (sym === 'MIDCPNIFTY') return '^NSEMDCP50';
   if (sym === 'SENSEX' || sym === 'BSE_SENSEX' || sym === 'BSESN') return '^BSESN';
   if (sym.startsWith('^') || sym.endsWith('.NS') || sym.endsWith('.BO')) return sym;
-  return market === 'NSE' ? `${sym}.NS` : `${sym}.BO`;
+  // Renamed NSE symbols (ICICIPRULI -> ICICILIFE): Yahoo lists the current name only.
+  return market === 'NSE' ? `${toFyersUnderlyingSymbol(sym)}.NS` : `${sym}.BO`;
 }
 
 /**

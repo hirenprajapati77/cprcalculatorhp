@@ -18,7 +18,7 @@ import { LONG_READY, SHORT_READY, distinctLatestScanBySymbol, OVERNIGHT_PICK_RUL
 import { STOCK_OVERNIGHT_INSTRUMENT_WHERE } from '@/lib/overnight-instrument-filter';
 
 export interface FunnelHealthInput {
-  cprScanCandidates: number; // scannerResult rows (score >= 75, distinct symbols)
+  cprScanCandidates: number; // scannerResult rows (score >= 75, distinct symbols) written up to the CPR journal's last run (all rows if it never ran)
   cprFunnelRows: number; // CPR_* ELIGIBILITY rows
   cprEligible: number; // CPR_* ELIGIBILITY rows with reason ELIGIBLE
   cprJournalRows: number; // TradeJournal CPR rows for the date
@@ -49,19 +49,23 @@ export function evaluateFunnelHealth(i: FunnelHealthInput): string[] {
 const READY_ANY = new Set<string>([...LONG_READY, ...SHORT_READY]);
 
 export class FunnelHealthService {
+  /** Test seam: the Prisma client used by collect(). */
+  static db: () => Pick<typeof prisma, 'signalFunnelEvent' | 'scannerResult' | 'tradeJournal' | 'overnightSignal'> = () => prisma;
+
   /** Gather today's counts. Read-only. */
   static async collect(signalDate: string): Promise<FunnelHealthInput> {
+    const db = this.db();
     const [funnel, scanRows, journal, overnight] = await Promise.all([
-      prisma.signalFunnelEvent.findMany({ where: { signalDate } }),
-      prisma.scannerResult.findMany({
+      db.signalFunnelEvent.findMany({ where: { signalDate } }),
+      db.scannerResult.findMany({
         where: { date: signalDate, score: { gte: 75 }, NOT: { symbol: { endsWith: ':BSE' } } },
-        select: { symbol: true },
+        select: { symbol: true, createdAt: true },
       }),
-      prisma.tradeJournal.findMany({
+      db.tradeJournal.findMany({
         where: { tradeDate: { gte: new Date(`${signalDate}T00:00:00+05:30`), lt: new Date(`${signalDate}T23:59:59+05:30`) } },
         select: { signalType: true, optionContract: true, entryQuoteAt: true },
       }),
-      prisma.overnightSignal.findMany({ where: { signalDate, ...STOCK_OVERNIGHT_INSTRUMENT_WHERE } }),
+      db.overnightSignal.findMany({ where: { signalDate, ...STOCK_OVERNIGHT_INSTRUMENT_WHERE } }),
     ]);
 
     const elig = funnel.filter((f) => f.stage === 'ELIGIBILITY');
@@ -92,9 +96,14 @@ export class FunnelHealthService {
     const optionLegs = journal.filter((j) => !TradeJournalService.isUnderlyingJournalLeg(j.optionContract));
     const missingQuotes = optionLegs.filter((j) => j.entryQuoteAt == null).length;
 
+    // Compare like with like: later scans (after the CPR journal's last run) add candidates the
+    // journal never saw, which made the logged count look short (12-30: 6 scanned vs 4 recorded).
+    const lastCprRun = cprRows.reduce<number>((m, f) => Math.max(m, new Date(f.updatedAt).getTime()), 0);
+    const scanSeenByJournal = lastCprRun > 0 ? scanRows.filter((r) => new Date(r.createdAt).getTime() <= lastCprRun) : scanRows;
+
     const otherCandidates = elig.filter((f) => f.unit !== 'BTST' && f.unit !== 'STBT').length;
     return {
-      cprScanCandidates: new Set(scanRows.map((r) => r.symbol.split(':')[0].trim())).size,
+      cprScanCandidates: new Set(scanSeenByJournal.map((r) => r.symbol.split(':')[0].trim())).size,
       cprFunnelRows: cprRows.length,
       cprEligible: cprRows.filter((f) => f.reason === 'ELIGIBLE').length,
       cprJournalRows: journal.filter((j) => j.signalType === 'CPR').length,

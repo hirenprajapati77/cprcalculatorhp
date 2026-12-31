@@ -327,6 +327,7 @@ export class WatchTriggerService {
     const watched = rows.length - noData.length;
     const missed = rows.filter((r) => r.status === 'EXPIRED');
     const chased = missed.filter((r) => r.sawAboveZone);
+    const noQuote = rows.filter((r) => r.status === 'EXPIRED_NO_QUOTE');
     const line = (r: (typeof rows)[number]) =>
       r.status === 'TRIGGERED'
         ? `• ${r.symbol} ✅ ${formatInr(r.triggerLtp ?? r.triggerPrice)} (stop ${formatInr(r.stopPrice)})${r.alertSent ? '' : ' — alert not delivered'}`
@@ -335,7 +336,10 @@ export class WatchTriggerService {
           : r.status === 'EXPIRED_NO_QUOTE'
             ? `• ${r.symbol} — no price at the 15:00 cutoff (not confirmed)`
           : `• ${r.symbol} — ${r.sawAboveZone ? 'ran above the buy zone (not chased)' : `did not break ${formatInr(r.triggerPrice)}`}`;
-    console.log(`[WatchTrigger] ${sessionDate}: ${hit.length} triggered, ${missed.length} not (${chased.length} ran above zone)`);
+    console.log(
+      `[WatchTrigger] ${sessionDate}: ${hit.length} triggered, ${missed.length + noQuote.length} not ` +
+        `(${chased.length} ran above zone, ${noQuote.length} no 15:00 quote), ${noData.length} no data`
+    );
     if (mode() === 'live') {
       const msg =
         `📋 <b>WATCHLIST TRIGGERS — ${sessionDate}</b>\n\n` +

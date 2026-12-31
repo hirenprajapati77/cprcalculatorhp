@@ -12,6 +12,8 @@ import {
   isStaleSessionQuote,
   fyersTradeDateFromTt,
   toFyersEquitySymbol,
+  toFyersUnderlyingSymbol,
+  fromFyersUnderlyingSymbol,
   type FyersQuoteFields,
   type FyersQuotesApiResponse,
 } from './fyers-quotes-batch';
@@ -1352,7 +1354,10 @@ export class MarketService {
     }
     const cleanSet = new Set<string>();
     for (const s of symbols) {
-      const clean = s.trim().toUpperCase();
+      // NSE lists renamed stocks under their new symbol (ICICILIFE); the app's canonical
+      // symbol is the old one (ICICIPRULI, aliased for Fyers/Yahoo). Map back so the stock
+      // keeps isFnO and is not appended a second time under the new name.
+      const clean = s.trim() ? fromFyersUnderlyingSymbol(s) : '';
       if (clean) cleanSet.add(clean);
     }
     this.dynamicFnoSymbols = cleanSet.size > 0 ? cleanSet : null;
@@ -2343,7 +2348,7 @@ export class MarketService {
       const chunk = symbols.slice(i, i + SMA200_CHUNK_SIZE);
       const chunkResults = await Promise.allSettled(
         chunk.map(async (sym) => {
-          const ticker = `${sym}.NS`;
+          const ticker = `${toFyersUnderlyingSymbol(sym)}.NS`;
           const res = await this.fetchWithTimeout(
             `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1d&range=1y`,
             {

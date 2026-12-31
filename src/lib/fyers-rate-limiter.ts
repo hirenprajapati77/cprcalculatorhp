@@ -39,6 +39,8 @@ const MAX_FYERS_MAX_RPD = 500_000;
 const OPTIONAL_DAILY_SHARE = 0.8;
 /** Essential calls stop here; the last share is kept for 'reserved' calls (15:10 BTST/STBT discovery, NIFTY regime). */
 const ESSENTIAL_DAILY_SHARE = 0.92;
+/** One Telegram heads-up per IST day when granted calls reach this share of the daily budget. */
+export const BUDGET_WARN_SHARE = 0.7;
 
 /** Thrown by callers that cannot proceed without a Fyers slot (the daily budget is used up). */
 export class FyersBudgetExhaustedError extends Error {
@@ -99,6 +101,8 @@ let lastHitMs = 0;
 let day429 = 0;
 let conservativeDay = '';
 let warnedDay = '';
+let budgetWarnedDay = '';
+const budgetWarnRedisKey = (day: string) => `fyers:budget-warn:${day}`;
 const daily429RedisKey = (day: string) => `fyers:429:${day}`;
 let hydratedDay = '';
 let persistDaily = process.env.NODE_ENV !== 'test';
@@ -254,7 +258,45 @@ export async function acquireFyersRateSlot(
   if (persistDaily) {
     void cache.incr(dailyRedisKey(reservedDay), 2 * 86_400, false).catch(() => undefined);
   }
+  maybeWarnBudget(reservedDay);
   return true;
+}
+
+/**
+ * One Telegram warning per day when granted calls reach BUDGET_WARN_SHARE of FYERS_MAX_RPD, before optional
+ * calls (15m bars, extra option chains) start being refused at 80%. A Redis counter keeps it to one message
+ * across PM2 restarts. Never blocks or throws.
+ */
+function maybeWarnBudget(day: string): void {
+  if (budgetWarnedDay === day || day !== dayKey) return;
+  const rpd = getFyersMaxRpd();
+  if (dayCount < Math.floor(rpd * BUDGET_WARN_SHARE)) return;
+  budgetWarnedDay = day;
+  const used = dayCount;
+  console.warn(
+    `[FyersRateLimiter] daily budget: ${used}/${rpd} calls used (>= ${Math.round(BUDGET_WARN_SHARE * 100)}%); ` +
+      `optional calls stop at ${Math.floor(rpd * OPTIONAL_DAILY_SHARE)}`
+  );
+  if (!persistDaily) return;
+  void cache
+    .incr(budgetWarnRedisKey(day), 2 * 86_400, false)
+    .then((n) => {
+      if (n !== 1) return; // already warned today (before a restart)
+      return import('@/services/alert/telegram.service').then(({ TelegramService }) =>
+        TelegramService.sendMessage(
+          `⚠️ <b>FYERS DAILY BUDGET</b> (${day})\n\n` +
+            `${used} of ${rpd} Fyers calls used today. Optional calls (15m bars, extra option chains) stop at ` +
+            `${Math.floor(rpd * OPTIONAL_DAILY_SHARE)}; essential calls continue until ` +
+            `${Math.floor(rpd * ESSENTIAL_DAILY_SHARE)}. Avoid other Fyers API tools on this account today.`
+        )
+      );
+    })
+    .catch(() => undefined);
+}
+
+/** Test-only: whether today's budget warning has fired in this process. */
+export function __fyersBudgetWarnedForTests(): boolean {
+  return budgetWarnedDay !== '' && budgetWarnedDay === dayKey;
 }
 
 /**
@@ -317,6 +359,7 @@ export function __resetFyersRateLimiterForTests(): void {
   day429 = 0;
   conservativeDay = '';
   warnedDay = '';
+  budgetWarnedDay = '';
   rateLimitPauseMs = RATE_LIMIT_PAUSE_MS;
 }
 

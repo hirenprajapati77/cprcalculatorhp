@@ -25,8 +25,11 @@ export async function GET() {
     const [y, m, d] = today.split('-').map(Number);
     const end = new Date(Date.UTC(y, m - 1, d + 1));
     const start = new Date(Date.UTC(y, m - 1, d - LOOKBACK_DAYS));
-    const history = await HistoricalProvider.getHistory('^NSEI', start, end);
-    if (!history || history.length < 21) {
+    const fullHistory = await HistoricalProvider.getHistory('^NSEI', start, end);
+    // Completed sessions only, exactly like RegimeService (#448): today's bar is partial during
+    // the session, and the gates act on the regime from bars before today.
+    const history = (fullHistory ?? []).filter((bar) => bar.date < today);
+    if (history.length < 21) {
       return NextResponse.json({ reliable: false, message: 'NIFTY history unavailable' });
     }
     const r = RegimeService.computeRegimeFromHistory(history);
