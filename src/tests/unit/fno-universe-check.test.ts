@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { FnoUniverseCheckService } from '../../services/fno-universe-check.service';
 import { MarketService } from '../../services/market.service';
+import { prisma } from '../../lib/db';
 
 const originalFetch = global.fetch;
 const originalGetRawUniverse = MarketService.getRawUniverse;
 const originalGetStaticRawUniverse = MarketService.getStaticRawUniverse;
+const originalAppSettingsFindUnique = prisma.appSettings.findUnique;
+const originalAppSettingsUpsert = prisma.appSettings.upsert;
 
 const mockRawUniverse = [
   { symbol: 'HDFCBANK    ', name: 'HDFC Bank', sector: 'Finance', marketCap: 100, isNifty50: true, isNifty200: true, isFnO: true },
@@ -16,6 +19,8 @@ const mockRawUniverse = [
 function setupMocks(csvContent?: string, fetchOk = true, fetchStatus = 200) {
   MarketService.getRawUniverse = () => [...mockRawUniverse];
   MarketService.getStaticRawUniverse = () => [...mockRawUniverse];
+  (prisma.appSettings as unknown as { findUnique: () => Promise<null> }).findUnique = async () => null;
+  (prisma.appSettings as unknown as { upsert: () => Promise<Record<string, never>> }).upsert = async () => ({});
   global.fetch = async () => ({
     ok: fetchOk,
     status: fetchStatus,
@@ -27,6 +32,8 @@ function restoreMocks() {
   global.fetch = originalFetch;
   MarketService.getRawUniverse = originalGetRawUniverse;
   MarketService.getStaticRawUniverse = originalGetStaticRawUniverse;
+  (prisma.appSettings as unknown as { findUnique: typeof originalAppSettingsFindUnique }).findUnique = originalAppSettingsFindUnique;
+  (prisma.appSettings as unknown as { upsert: typeof originalAppSettingsUpsert }).upsert = originalAppSettingsUpsert;
   MarketService.clearDynamicFnoSymbols();
 }
 
