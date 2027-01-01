@@ -11,6 +11,10 @@ export async function register() {
     const { resolveExecutionMode, isAlertsKillSwitchOn } = await import('@/lib/execution-mode');
     const exec = resolveExecutionMode(env.EXECUTION_MODE);
     console.log(`📦 VERSION: ${appVersion}`);
+    console.log(`🟢 NODE:    ${process.version}`);
+    const { nodeVersionWarning } = await import('@/lib/node-version-check');
+    const nodeWarning = nodeVersionWarning();
+    if (nodeWarning) console.warn(nodeWarning);
     console.log(`⚙️  MODE:    ${exec.mode}`);
     if (exec.overridden) {
       console.error(
