@@ -400,3 +400,113 @@ test('a call queued across midnight IST is counted on the new day', async () => 
     }
   }
 });
+
+test('429 stacking: 3 distinct hits (>5s apart) while 20 essential calls are queued — none granted during pause, all drain within bound', async () => {
+  const prev = { rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM };
+  process.env.FYERS_MAX_RPS = '5'; // halved to 2 rps (500ms) after hit #2
+  process.env.FYERS_MAX_RPM = '50'; // halved to 25 rpm after hit #2
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  const pauseMs = 300;
+  __setFyersRateLimitPauseMsForTests(pauseMs);
+  const realNow = Date.now;
+  let clockOffsetMs = 0;
+  Date.now = () => realNow() + clockOffsetMs;
+  try {
+    const startMs = realNow();
+    const pauseWindows: Array<{ start: number; end: number }> = [];
+    const grantedAt: number[] = [];
+
+    const queued = Array.from({ length: 20 }, () =>
+      acquireFyersRateSlot({ priority: 'essential' }).then((ok) => {
+        grantedAt.push(Date.now());
+        return ok;
+      })
+    );
+
+    // Fire 3 distinct hits (>5s apart in limiter clock) while the queue is waiting.
+    for (let h = 1; h <= 3; h++) {
+      await new Promise((r) => setTimeout(r, 80));
+      if (h > 1) clockOffsetMs += 6_000;
+      const hitAt = Date.now();
+      const res = reportFyersRateLimitHit(`stack-test-${h}`);
+      assert.equal(res.hitsToday, h, `hit #${h} must not be deduped`);
+      assert.equal(res.conservative, h >= 2);
+      pauseWindows.push({ start: hitAt, end: hitAt + pauseMs });
+    }
+
+    const results = await Promise.all(queued);
+    const drainMs = realNow() - startMs;
+
+    assert.equal(results.length, 20);
+    assert.ok(results.every((r) => r === true), 'all 20 queued essential calls must be granted');
+    for (const ts of grantedAt) {
+      for (const w of pauseWindows) {
+        assert.ok(!(ts >= w.start && ts < w.end), `call granted at ${ts} inside pause window [${w.start}, ${w.end})`);
+      }
+    }
+    // Bound: 3 pauses * 300ms + 20 calls at halved 2 rps (~10s) + scheduling slack => comfortably < 20s.
+    assert.ok(drainMs < 20_000, `drain exceeded 20s bound: ${drainMs}ms`);
+    assert.equal(getFyersDailyUsage().used, 20);
+    assert.equal(getFyersDailyUsage().rateLimitHits, 3);
+    assert.equal(getFyersDailyUsage().conservative, true);
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('conservative mode halves effective rps and rpm, and resets at IST midnight roll', async () => {
+  const prev = { rps: process.env.FYERS_MAX_RPS, rpm: process.env.FYERS_MAX_RPM, rpd: process.env.FYERS_MAX_RPD };
+  process.env.FYERS_MAX_RPS = '4'; // halved -> 2 rps (500ms)
+  process.env.FYERS_MAX_RPM = '40'; // halved -> 20 rpm (optional cap -> 20 - 10 = 10)
+  process.env.FYERS_MAX_RPD = '500';
+  __setFyersDailyPersistenceForTests(false);
+  __resetFyersRateLimiterForTests();
+  __setFyersRateLimitPauseMsForTests(0);
+  const realNow = Date.now;
+  let fake = Date.parse('2026-12-31T10:00:00.000Z'); // 15:30 IST
+  Date.now = () => fake;
+  try {
+    assert.deepEqual(reportFyersRateLimitHit('h1'), { hitsToday: 1, conservative: false });
+    fake += 6_000;
+    assert.deepEqual(reportFyersRateLimitHit('h2'), { hitsToday: 2, conservative: true });
+
+    // Confirm halved RPM: with conservative=true, rpm=20 -> optionalCap = 20 - 10 = 10.
+    for (let i = 0; i < 10; i++) {
+      fake += 1_000;
+      assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true);
+    }
+    fake += 1_000;
+    assert.equal(
+      await acquireFyersRateSlot({ priority: 'optional' }),
+      false,
+      'optional must be refused once halved RPM optional cap (10) is reached'
+    );
+
+    // Confirm halved RPS: two back-to-back essential calls are spaced >= 500ms (2 rps, not 250ms / 4 rps).
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true);
+    const t0 = realNow();
+    assert.equal(await acquireFyersRateSlot({ priority: 'essential' }), true);
+    const elapsed = realNow() - t0;
+    assert.ok(elapsed >= 450, `expected >= 450ms spacing at halved 2 rps, got ${elapsed}ms`);
+
+    // Roll across IST midnight (2026-12-31 18:30:01Z = 2027-01-01 00:00:01 IST).
+    fake = Date.parse('2026-12-31T18:30:01.000Z');
+    const afterMidnight = getFyersDailyUsage();
+    assert.equal(afterMidnight.day, '2027-01-01');
+    assert.equal(afterMidnight.rateLimitHits, 0, 'rateLimitHits resets at IST midnight');
+    assert.equal(afterMidnight.conservative, false, 'conservative halving resets at IST midnight');
+  } finally {
+    Date.now = realNow;
+    __resetFyersRateLimiterForTests();
+    for (const [k, v] of [['FYERS_MAX_RPS', prev.rps], ['FYERS_MAX_RPM', prev.rpm], ['FYERS_MAX_RPD', prev.rpd]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
