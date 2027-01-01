@@ -167,10 +167,13 @@ if [ "$HEALTH_PASS" -eq 1 ]; then
     echo "[OK] Health check passed! Database is up."
     echo "=== Cleanup ==="
     rm -f /home/ubuntu/deploy_standalone.tar.gz /home/ubuntu/deploy_static.tar.gz /home/ubuntu/deploy_public.tar.gz /home/ubuntu/deploy_prisma.tar.gz
-    # Remove old backup to save space
-    if [ -d "$BACKUP_DIR" ]; then
-        echo "Removing old backup $BACKUP_DIR to conserve space"
-        rm -rf $BACKUP_DIR
+    # Keep the release just replaced (for a manual rollback); remove older ones to save space.
+    if [ -d "$RELEASES_DIR" ]; then
+        for old in $(ls -1d "$RELEASES_DIR"/*/ 2>/dev/null | sort | head -n -1); do
+            echo "Removing older release $old"
+            rm -rf "$old"
+        done
+        if [ -d "$BACKUP_DIR" ]; then echo "Kept previous release for manual rollback: $BACKUP_DIR"; fi
     fi
     echo "================================================"
     echo "  DEPLOY COMPLETE"
@@ -193,11 +196,18 @@ else
         
         echo "Restarting PM2 with rolled-back release (delete + start)..."
         pm2 delete cpr-platform || true
-        if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
+        # The ecosystem file starts server-starter.js; an older release may only have Next's server.js
+        # (2027-01-01: the previous release had neither, and the rollback failed without saying why).
+        if [ -f /home/ubuntu/ecosystem.config.cjs ] && [ -f "$APP/.next/standalone/server-starter.js" ]; then
           pm2 start /home/ubuntu/ecosystem.config.cjs
-        else
+        elif [ -f "$APP/.next/standalone/server.js" ]; then
+          echo "[WARN] Previous release has no server-starter.js; starting Next's server.js with the same memory caps."
           cd $APP/.next/standalone
           NODE_OPTIONS='--max-old-space-size=384' pm2 start server.js --name cpr-platform --max-memory-restart 650M
+        else
+          echo "[CRITICAL] Previous release has neither server-starter.js nor server.js; nothing to start."
+          echo "[CRITICAL] The site is DOWN. Redeploy a known-good commit with ops/deploy.ps1."
+          exit 1
         fi
         pm2 save
         
