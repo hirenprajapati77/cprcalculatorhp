@@ -20,6 +20,36 @@ export function escapeTelegramHtml(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
+/** Length Telegram counts against its 4,096 limit: the text after HTML tags and entities are parsed. */
+export function telegramVisibleLength(html: string): number {
+  return html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;|&gt;|&amp;|&quot;/g, 'x').length;
+}
+
+/**
+ * Splits an HTML message into parts Telegram accepts (visible length <= maxVisible, under the 4,096 limit),
+ * cutting only at blank lines so a tag opened in one block is closed in the same block. A single block longer
+ * than maxVisible is sent as its own part (Telegram may still reject it; the caller sees that result).
+ */
+export function splitTelegramHtmlMessage(html: string, maxVisible = 3800): string[] {
+  if (telegramVisibleLength(html) <= maxVisible) return [html];
+  const blocks = html.split(/\n\n/);
+  const parts: string[] = [];
+  let current = '';
+  for (const block of blocks) {
+    const candidate = current ? `${current}\n\n${block}` : block;
+    if (current && telegramVisibleLength(candidate) > maxVisible) {
+      parts.push(current);
+      current = block;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
 export class TelegramService {
   static async sendMessage(text: string, chatId?: string, overrideToken?: string): Promise<{ ok: boolean; reason?: string }> {
     if (isAlertsKillSwitchOn()) {

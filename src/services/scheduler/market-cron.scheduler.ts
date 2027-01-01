@@ -25,6 +25,7 @@ import { EarningsPopulatorService } from '@/services/earnings-populator.service'
 import { runMarketToolsPrecomputeJob } from '@/services/market-tools/market-tools-precompute.job';
 import { MarketToolsWatchService } from '@/services/alert/market-tools-watch.service';
 import { withTimeout, TimeoutError } from '@/lib/with-timeout';
+import { runWithFyersDeadline } from '@/lib/fyers-rate-limiter';
 import { MarketService } from '@/services/market.service';
 import { runDailyFnoUniverseRefresh } from '@/services/fno-universe-check.service';
 import { WatchTriggerService } from '@/services/alert/watch-trigger.service';
@@ -237,6 +238,11 @@ export async function checkFyersSession(now: Date = new Date()): Promise<FyersSe
 }
 
 
+/** Time left at the end of a job for the last Fyers request itself: 10% of the timeout, 5–15 s. */
+export function jobFyersDeadlineMarginMs(timeoutMs: number): number {
+  return Math.min(15_000, Math.max(5_000, Math.floor(timeoutMs * 0.1)));
+}
+
 async function runClaimedJob<T>(
   claimKey: string,
   job: () => Promise<T>,
@@ -256,7 +262,11 @@ async function runClaimedJob<T>(
     // should also get its own AbortController-based timeout where possible
     // (see earnings-populator.service.ts) to actually release the stuck
     // socket rather than just stop waiting on it here.
-    const result = await withTimeout(job(), timeoutMs, label);
+    // Fyers calls made by this job are refused once their slot would start after the job's timeout (minus a
+    // margin for the request itself), instead of waiting through 429 pauses and reaching Fyers after the job
+    // has been abandoned (review 2027-01-01).
+    const fyersDeadline = Date.now() + timeoutMs - jobFyersDeadlineMarginMs(timeoutMs);
+    const result = await withTimeout(runWithFyersDeadline(fyersDeadline, job), timeoutMs, label);
     if (shouldCompleteClaimedJob(result)) {
       await completeCronRun(claimKey, retainClaim);
     } else {

@@ -278,6 +278,18 @@ export class ScannerController {
     // Score gate: filter out completely useless results (score < 10)
     const filtered = ranked.filter(r => r.score >= 10);
     console.log(`[SCAN:${scanId}] Scanned: ${rawResults.length} | Ranked: ${ranked.length} | Passed gate (>=10): ${filtered.length}`);
+    // Which universe symbols produced no result (no data, too little history, blacklisted). Diagnostic only;
+    // explains a Scanned count below the universe size (e.g. 212 of 224 on 2026-12-31).
+    {
+      const got = new Set(rawResults.map((r) => r.symbol.trim().toUpperCase()));
+      const noResult = symbols.filter((sym) => !got.has(sym.toUpperCase()));
+      if (noResult.length > 0) {
+        console.log(
+          `[SCAN:${scanId}] Universe ${symbols.length} | no result for ${noResult.length}: ` +
+            `${noResult.slice(0, 40).join(', ')}${noResult.length > 40 ? ', …' : ''}`
+        );
+      }
+    }
 
     const scanDurationMs = Date.now() - startTime;
     const scanCompletedAt = new Date().toISOString();

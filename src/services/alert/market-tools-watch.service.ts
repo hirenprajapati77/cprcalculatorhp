@@ -2,7 +2,7 @@ import { breakoutWindowLabel } from '@/lib/breakout-labels';
 import { MultiYearBreakoutService, type BreakoutStock, type MultiYearBreakoutReport } from '@/services/market-tools/multi-year-breakout.service';
 import { PatternBreakoutService, type PatternBreakoutStock, type PatternBreakoutReport } from '@/services/market-tools/pattern-breakout.service';
 import { MomentumLeadersService, type MomentumStock, type MomentumLeadersReport } from '@/services/market-tools/momentum-leaders.service';
-import { TelegramService, escapeTelegramHtml } from '@/services/alert/telegram.service';
+import { TelegramService, escapeTelegramHtml, splitTelegramHtmlMessage } from '@/services/alert/telegram.service';
 import {
   getISTDateString,
   isNseTradingDay,
@@ -455,7 +455,21 @@ export class MarketToolsWatchService {
       `[MarketToolsWatchService] Dispatching WATCH alert to Telegram for scanDate=${report.scanDate} (${report.candidateCount} candidates, reportId=${reportId})...`
     );
 
-    const telegramRes = await TelegramService.sendRawMessage(report.message);
+    // A 12-stock list can pass Telegram's 4,096-character limit (pattern-heavy days measured ~4,350 visible
+    // characters); one rejected message would lose the whole watchlist and its next-day triggers. Send it in
+    // parts, cut between stocks, and stop at the first part that fails (review 2027-01-01).
+    const parts = splitTelegramHtmlMessage(report.message);
+    let telegramRes: { ok: boolean; reason?: string } = { ok: true };
+    for (let i = 0; i < parts.length; i++) {
+      const text = parts.length > 1 && i > 0 ? `👁️ <b>MARKET TOOLS WATCHLIST (cont. ${i + 1}/${parts.length})</b>\n\n${parts[i]}` : parts[i]!;
+      telegramRes = await TelegramService.sendRawMessage(text);
+      if (!telegramRes.ok) {
+        if (i > 0) {
+          console.warn(`[MarketToolsWatchService] Part ${i + 1}/${parts.length} not delivered; earlier parts were sent.`);
+        }
+        break;
+      }
+    }
 
     if (!telegramRes.ok) {
       const isUncertain =
