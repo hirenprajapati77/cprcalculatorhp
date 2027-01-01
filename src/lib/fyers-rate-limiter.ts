@@ -19,6 +19,7 @@
  * A refused call returns `false`; callers treat it like a Fyers failure (Yahoo fallback / skip). The count is
  * mirrored to Redis (best effort) so a PM2 restart mid-day does not reset it.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { cache, isRedisAvailable } from '@/lib/redis';
 import { getISTDateString } from '@/lib/market-hours';
 
@@ -50,11 +51,48 @@ export class FyersBudgetExhaustedError extends Error {
   }
 }
 
+/**
+ * Thrown by requireFyersRateSlot when the slot would start after the caller's deadline (its job is about to
+ * time out). Subclass of FyersBudgetExhaustedError so existing fallbacks (Yahoo / null / skip) handle it.
+ */
+export class FyersWaitDeadlineError extends FyersBudgetExhaustedError {
+  constructor(message = 'Fyers slot would start after the job deadline') {
+    super(message);
+    this.name = 'FyersWaitDeadlineError';
+  }
+}
+
 export type FyersRatePriority = 'essential' | 'optional' | 'reserved';
+
+/**
+ * Job deadline shared by every Fyers call made inside runWithFyersDeadline (async context). The scheduler sets
+ * it from each job's timeout, so a call queued behind repeated 429 pauses is refused instead of waiting, and
+ * later reaching Fyers, after its job has already been abandoned by withTimeout (review 2027-01-01).
+ */
+const deadlineStore = new AsyncLocalStorage<number>();
+
+/** Runs fn with a Fyers slot deadline (epoch ms). Nested calls keep the earlier deadline. */
+export function runWithFyersDeadline<T>(deadlineAtMs: number, fn: () => Promise<T>): Promise<T> {
+  const outer = deadlineStore.getStore();
+  const effective = outer !== undefined ? Math.min(outer, deadlineAtMs) : deadlineAtMs;
+  return deadlineStore.run(effective, fn);
+}
+
+/** The deadline that applies to a Fyers call made now, or undefined when none is set. */
+export function currentFyersDeadline(): number | undefined {
+  return deadlineStore.getStore();
+}
 
 export interface AcquireFyersRateSlotOptions {
   priority?: FyersRatePriority;
+  /** Refuse (return false) instead of waiting longer than this from now. */
+  maxWaitMs?: number;
+  /** Refuse when the slot would start after this epoch ms. Defaults to the runWithFyersDeadline deadline. */
+  deadlineAtMs?: number;
 }
+
+/** Why acquire returned what it did. */
+export type FyersSlotOutcome = 'granted' | 'budget' | 'paused' | 'window' | 'deadline';
 
 export function getFyersMaxRps(): number {
   const raw = process.env.FYERS_MAX_RPS;
@@ -102,6 +140,8 @@ let day429 = 0;
 let conservativeDay = '';
 let warnedDay = '';
 let budgetWarnedDay = '';
+/** Calls refused today because their slot would start after the job deadline. */
+let deadlineRefused = 0;
 const budgetWarnRedisKey = (day: string) => `fyers:budget-warn:${day}`;
 const daily429RedisKey = (day: string) => `fyers:429:${day}`;
 let hydratedDay = '';
@@ -115,6 +155,7 @@ function rollDay(now: number): void {
     dayCount = 0;
     dayRefused = 0;
     day429 = 0;
+    deadlineRefused = 0;
   }
   maybeHydrateFromRedis(d, now);
 }
@@ -159,6 +200,8 @@ export function getFyersDailyUsage(): {
   budget: number;
   rateLimitHits: number;
   conservative: boolean;
+  /** Calls refused because their slot would start after the job deadline. */
+  deadlineRefused: number;
 } {
   rollDay(Date.now());
   return {
@@ -167,6 +210,7 @@ export function getFyersDailyUsage(): {
     refused: dayRefused,
     budget: getFyersMaxRpd(),
     rateLimitHits: day429,
+    deadlineRefused,
     conservative: conservativeDay === dayKey,
   };
 }
@@ -186,7 +230,21 @@ function pruneWindow(now: number): void {
 export async function acquireFyersRateSlot(
   options: AcquireFyersRateSlotOptions = {}
 ): Promise<boolean> {
+  return (await acquireFyersRateSlotDetailed(options)) === 'granted';
+}
+
+/** acquireFyersRateSlot with the reason for a refusal. Every refusal leaves counters and the window untouched. */
+export async function acquireFyersRateSlotDetailed(
+  options: AcquireFyersRateSlotOptions = {}
+): Promise<FyersSlotOutcome> {
   const priority: FyersRatePriority = options.priority ?? 'essential';
+  // Fix the deadline once, so a retry after a pause cannot extend it.
+  const candidates = [
+    options.deadlineAtMs,
+    options.maxWaitMs !== undefined ? Date.now() + Math.max(0, options.maxWaitMs) : undefined,
+    currentFyersDeadline(),
+  ].filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  const deadlineAtMs = candidates.length ? Math.min(...candidates) : undefined;
   // Daily budget: optional calls stop at 80%, essential at 92%, reserved at 100%.
   rollDay(Date.now());
   const conservative = conservativeDay === dayKey;
@@ -196,7 +254,7 @@ export async function acquireFyersRateSlot(
 
   // During a 429 pause optional calls are skipped; essential/reserved wait for the pause to end.
   if (priority === 'optional' && Date.now() < pauseUntilMs) {
-    return false;
+    return 'paused';
   }
   const rpd = getFyersMaxRpd();
   const dayCap =
@@ -207,7 +265,7 @@ export async function acquireFyersRateSlot(
         : rpd;
   if (dayCount >= dayCap) {
     dayRefused++;
-    return false;
+    return 'budget';
   }
 
   // Fast refusal for optional calls when the minute window is near capacity.
@@ -216,7 +274,7 @@ export async function acquireFyersRateSlot(
     pruneWindow(now);
     const optionalCap = Math.max(1, rpm - OPTIONAL_RESERVE_HEADROOM);
     if (recentCallTimestamps.length >= optionalCap) {
-      return false;
+      return 'window';
     }
   }
 
@@ -230,6 +288,17 @@ export async function acquireFyersRateSlot(
       const oldestInWindow = recentCallTimestamps[0];
       const rpmReadyAt = oldestInWindow + MINUTE_WINDOW_MS;
       scheduled = Math.max(scheduled, rpmReadyAt);
+    }
+    if (deadlineAtMs !== undefined && scheduled > deadlineAtMs) {
+      // Nothing reserved yet: refusing here leaves the queue and counters exactly as they were.
+      deadlineRefused++;
+      if (deadlineRefused === 1 || deadlineRefused % 25 === 0) {
+        console.warn(
+          `[FyersRateLimiter] ${priority} call refused: slot in ${Math.round((scheduled - now) / 1000)}s is past ` +
+            `the job deadline (${deadlineRefused} today)`
+        );
+      }
+      return 'deadline';
     }
     nextSlotMs = scheduled + minIntervalMs;
     recentCallTimestamps.push(scheduled);
@@ -251,8 +320,11 @@ export async function acquireFyersRateSlot(
     dayCount = Math.max(0, dayCount - 1);
     const idx = recentCallTimestamps.indexOf(scheduledAt);
     if (idx >= 0) recentCallTimestamps.splice(idx, 1);
-    if (priority === 'optional') return false;
-    return acquireFyersRateSlot(options);
+    if (priority === 'optional') return 'paused';
+    return acquireFyersRateSlotDetailed({
+      priority,
+      ...(deadlineAtMs !== undefined ? { deadlineAtMs } : {}),
+    });
   }
   // A call that waited across midnight IST belongs to the new day: count it there, not on yesterday's key.
   let grantedDay = reservedDay;
@@ -266,7 +338,7 @@ export async function acquireFyersRateSlot(
     void cache.incr(dailyRedisKey(grantedDay), 2 * 86_400, false).catch(() => undefined);
   }
   maybeWarnBudget(grantedDay);
-  return true;
+  return 'granted';
 }
 
 /**
@@ -367,6 +439,7 @@ export function __resetFyersRateLimiterForTests(): void {
   conservativeDay = '';
   warnedDay = '';
   budgetWarnedDay = '';
+  deadlineRefused = 0;
   rateLimitPauseMs = RATE_LIMIT_PAUSE_MS;
 }
 
@@ -379,10 +452,11 @@ export function __setFyersRateLimitPauseMsForTests(ms: number): void {
  * Like {@link acquireFyersRateSlot} but throws {@link FyersBudgetExhaustedError} instead of returning
  * `false`, for call sites whose existing error handling already falls back (Yahoo / null / skip).
  */
-export async function requireFyersRateSlot(options: { priority?: FyersRatePriority } = {}): Promise<void> {
-  if (!(await acquireFyersRateSlot(options))) {
-    throw new FyersBudgetExhaustedError();
-  }
+export async function requireFyersRateSlot(options: AcquireFyersRateSlotOptions = {}): Promise<void> {
+  const outcome = await acquireFyersRateSlotDetailed(options);
+  if (outcome === 'granted') return;
+  if (outcome === 'deadline') throw new FyersWaitDeadlineError();
+  throw new FyersBudgetExhaustedError();
 }
 
 /** Test-only: turn the Redis mirror of the daily count on/off (off by default under NODE_ENV=test). */

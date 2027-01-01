@@ -52,7 +52,8 @@ export class SignalQualityService {
     // Tiers by traded VALUE, with the 100,000-share floor of the entry eligibility gate.
     // Owner decision 2026-12-27 (docs/decisions/liquidity-tier-and-alert-parity-2026-12-27.md): the old
     // Tier 1 also required 500,000 shares/day, which held back very liquid high-priced F&O names
-    // (e.g. POWERINDIA ~Rs608 cr/day, APOLLOHOSP, BAJAJ-AUTO, DIXON) — 31 of 211 F&O stocks on 2026-12-04.
+    // (e.g. POWERINDIA ~Rs628 cr/day, BAJAJ-AUTO, DIXON) — 30 of 211 F&O stocks on 2026-12-04
+    // (scripts/analysis/liquidity-tier-moves.ts).
     let liquidityQuality = 0;
     if (avgVolume < 100000) {
       liquidityQuality = 0; // Illiquid (also blocked by the entry eligibility gate)
