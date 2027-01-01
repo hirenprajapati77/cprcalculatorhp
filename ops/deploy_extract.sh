@@ -67,30 +67,13 @@ echo "=== Recording post-deploy migration state ==="
 POST_DEPLOY_MIGRATIONS=$(psql "$DATABASE_URL" -t -c "SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY finished_at;" 2>/dev/null | sed '/^\s*$/d')
 NEW_MIGRATIONS=$(comm -13 <(echo "$PRE_DEPLOY_MIGRATIONS" | sort) <(echo "$POST_DEPLOY_MIGRATIONS" | sort))
 
-echo "=== Restarting PM2 fresh (delete + start; never restart --update-env) ==="
+echo "=== Restarting PM2 fresh (delete + archive/flush + start; never restart --update-env) ==="
 # Rulebook: PM2 caches env at process creation — delete then start so .env is reloaded.
 pm2 delete cpr-platform || true
-if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
-  pm2 start /home/ubuntu/ecosystem.config.cjs
-else
-  cd $APP/.next/standalone
-  NODE_OPTIONS='--max-old-space-size=384' pm2 start server.js --name cpr-platform --max-memory-restart 650M
-fi
-pm2 save
-
-echo "=== Verifying PM2 memory limit (650M) ==="
-PM2_MAX=$(pm2 show cpr-platform 2>/dev/null | grep 'max memory restart' | sed -E 's/[^0-9]//g')
-if [ "$PM2_MAX" != "681574400" ]; then
-  echo "[ERROR] PM2 max_memory_restart is ${PM2_MAX:-unset}, expected 681574400 (650M)"
-  echo "[ERROR] Start with /home/ubuntu/ecosystem.config.cjs — never ops/ecosystem.config.cjs at 450M"
-  exit 1
-fi
-if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
-  cp /home/ubuntu/ecosystem.config.cjs "$APP/ops/ecosystem.config.cjs"
-fi
 
 # Telemetry lines ([OrbEvent], [PaceShadow], [IntradaySetupShadow], [TargetGateShadow], [OvernightScoreV2Shadow]) live only in the PM2 out log until the 16:00-16:20 IST archive crons run.
 # Flushing first destroys them (a post-close deploy on 2026-11-27 emptied that day's ORB archive), so archive first.
+# Run archive + flush BEFORE pm2 start so the new release's startup banner is preserved.
 # Same idempotent merge as ops/crontab.example.txt; never fails the deploy.
 echo "=== Archiving telemetry lines before flushing PM2 logs ==="
 ARCHIVE_OK=1
@@ -142,6 +125,25 @@ if [ "$ARCHIVE_OK" -eq 1 ]; then
   pm2 flush cpr-platform
 else
   echo "  [WARN] archive failed; skipping pm2 flush to preserve logs"
+fi
+
+if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
+  pm2 start /home/ubuntu/ecosystem.config.cjs
+else
+  cd $APP/.next/standalone
+  NODE_OPTIONS='--max-old-space-size=384' pm2 start server.js --name cpr-platform --max-memory-restart 650M
+fi
+pm2 save
+
+echo "=== Verifying PM2 memory limit (650M) ==="
+PM2_MAX=$(pm2 show cpr-platform 2>/dev/null | grep 'max memory restart' | sed -E 's/[^0-9]//g')
+if [ "$PM2_MAX" != "681574400" ]; then
+  echo "[ERROR] PM2 max_memory_restart is ${PM2_MAX:-unset}, expected 681574400 (650M)"
+  echo "[ERROR] Start with /home/ubuntu/ecosystem.config.cjs — never ops/ecosystem.config.cjs at 450M"
+  exit 1
+fi
+if [ -f /home/ubuntu/ecosystem.config.cjs ]; then
+  cp /home/ubuntu/ecosystem.config.cjs "$APP/ops/ecosystem.config.cjs"
 fi
 
 echo "=== PM2 status ==="
