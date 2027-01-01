@@ -44,9 +44,34 @@ process.on('unhandledRejection', (reason, promise) => {
 
 
 const { createServer } = require('http');
-const next = require('next');
 const fs = require('fs');
 const path = require('path');
+
+/**
+ * Use the config compiled at build time, exactly like Next's own standalone server.js, so Next never loads
+ * next.config.ts at runtime. Loading it in .next/standalone crashed the 2027-01-01 deploy
+ * ("Cannot find module './src/lib/build-id'"): the config imports source files the standalone output does not
+ * contain. Must run before require('next').
+ */
+function useCompiledNextConfig(dir) {
+  if (process.env.__NEXT_PRIVATE_STANDALONE_CONFIG) return 'env';
+  const file = path.join(dir, '.next', 'required-server-files.json');
+  try {
+    const { config } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!config || typeof config !== 'object') throw new Error('no "config" in required-server-files.json');
+    process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(config);
+    return 'compiled';
+  } catch (err) {
+    console.warn(
+      `[server-starter] Compiled Next config not used (${err && err.message ? err.message : err}); ` +
+        'Next will load next.config.* from disk.'
+    );
+    return 'disk';
+  }
+}
+const nextConfigSource = useCompiledNextConfig(__dirname);
+
+const next = require('next');
 
 const buildIdPath = path.join(__dirname, '.next', 'BUILD_ID');
 if (!fs.existsSync(buildIdPath)) {
@@ -81,7 +106,7 @@ app.prepare().then(() => {
   // M-02: listen() callback does not receive an error argument in Node.js 14+;
   // errors are emitted on the 'error' event above — removed dead `if (err) throw err`.
   server.listen(port, bindHost, () => {
-    console.log(`> CPR PRO Platform ready on http://${bindHost}:${port} [Build: ${buildId}] [FEATURE_PACE_VOLUME: ${process.env.FEATURE_PACE_VOLUME}] [BREAKOUT_TARGET_GATE_MODE: ${process.env.BREAKOUT_TARGET_GATE_MODE || 'shadow'}] [MARKET_PROFILE: ${process.env.MARKET_PROFILE || 'CONTINUOUS'}]`);
+    console.log(`> CPR PRO Platform ready on http://${bindHost}:${port} [Build: ${buildId}] [FEATURE_PACE_VOLUME: ${process.env.FEATURE_PACE_VOLUME}] [BREAKOUT_TARGET_GATE_MODE: ${process.env.BREAKOUT_TARGET_GATE_MODE || 'shadow'}] [MARKET_PROFILE: ${process.env.MARKET_PROFILE || 'CONTINUOUS'}] [config: ${nextConfigSource}]`);
   });
 }).catch((err) => {
   console.error('Failed to start Next.js custom server:', err);

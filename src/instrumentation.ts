@@ -7,7 +7,10 @@ export async function register() {
     console.log('==================================================');
     console.log('🚀 CPR Calculator Platform - Node Startup Initialized');
     
-    const appVersion = env.APP_VERSION || process.env.npm_package_version || 'unknown';
+    // Under PM2 the server runs as plain node (no npm_package_version), so fall back to package.json and the
+    // build id next to the server (showed "VERSION: unknown" after the 2027-01-01 deploy).
+    const { resolveAppVersion } = await import('@/lib/app-version');
+    const appVersion = resolveAppVersion(env.APP_VERSION);
     const { resolveExecutionMode, isAlertsKillSwitchOn } = await import('@/lib/execution-mode');
     const exec = resolveExecutionMode(env.EXECUTION_MODE);
     console.log(`📦 VERSION: ${appVersion}`);
