@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed, Hardened & Ops — 29 Dec–2 Jan: 429-Guard Hardening, Stale-Direction/Bad-Quote Fixes, Watchlist Split, Compiled Config Deploy & Node 22 (PRs #451–#456)
+
+- **Deploy Hardening & Startup Banner (`PRs #455, #456`):**
+  - **PR #455 (`8afff11b`):** `server-starter.js` now reads the build-time compiled Next config from `.next/required-server-files.json` (`[config: compiled]`) instead of transpiling `next.config.ts` at runtime (fixes missing `./src/lib/build-id` crash in standalone deploys); safer rollback falling back to `server.js` and keeping 1 previous release in `releases/`; startup banner prints `VERSION: 0.1.0 (build <id>)`; documented `?schema=public&connection_limit=5` in `.env.example`; added `ops/NODE22_UPGRADE.md`.
+  - **PR #456 (`932799b6`):** Moved telemetry archive, raw PM2 log archive, and `pm2 flush cpr-platform` right after `pm2 delete` and **before** `pm2 start` in `ops/deploy_extract.sh`, preserving the new release's startup banner.
+  - **Production runtime (`2027-01-02`):** Upgraded VM to **Node `v22.24.0`** (NodeSource `22.x`, `pm2 update`, regenerated `pm2-ubuntu` systemd unit) and rebooted onto kernel **`6.8.0-1074-oracle`** (`41.8%` RAM, `1 MB` swap).
+- **Fyers Deadlines, Telegram Split, Diagnostics & Track B Data Log (`PR #454`, `4a768cbb`):**
+  - Scheduled jobs now pass a deadline (`timeout - 10%`, `5–15s`) to Fyers rate-limit calls; slots past deadline are refused immediately without reserving budget.
+  - Split Market Tools watchlist Telegram messages between stocks to stay under Telegram's `4,096`-char limit (triggers saved once all parts deliver).
+  - Added `[SCAN:...] Universe N | no result for M: ...` diagnostic log, Node version startup warning (`< v22`), `docs/evaluation/track-b-data-log.md`, and `scripts/analysis/liquidity-tier-moves.ts` with dated memo correction (`30` of `211` failed old Tier 1; Tier 1 grew `181 → 207`; decision unchanged).
+- **429-Stacking Tests & Small Hardening Bundle (`PRs #451, #452, #453`):**
+  - **PR #451 (`823be8e9`):** Queued calls re-check `pauseUntilMs` after waiting and persist the daily Redis count only after grant; option chain returns `FYERS_RATE_LIMITED` immediately on direct `429` (no proxy fallthrough); proxy `429`s report to the limiter; added `ICICILIFE: "FINANCIAL SERVICES"` to `nse-sector-map.ts`.
+  - **PR #452 (`0f087324`):** Dashboard regime card ignores today's unfinished candle; `ICICIPRULI → ICICILIFE` Yahoo/lot-size/F&O mapping; `>10%` single-day F&O removal guard; one daily Telegram warning at `70%` Fyers daily budget (`3,220/4,600`); stock overnight selection keeps each stock's latest scan across both directions before filtering (index discovery keeps same-scan `LONG`+`SHORT`); option bid/ask saved only when two-sided, uncrossed (`bid <= ask`), and within `2m`; midnight IST accounting fix; `FunnelHealth` scopes CPR scan count before journal run.
+  - **PR #453 (`e77d2ff2`):** Added 429-stacking queue-drain and conservative-mode IST midnight-reset unit tests.
+
 ### Added, Fixed & Hardened — 26–29 Dec: Fyers 429 Guard, Signal Funnel, Completed-Bar Regime, Liquidity/Parity & Shadow Triggers (PRs #443–#450)
 
 - **Fyers 429 Guard & Market Breadth Symbols (`fix/fyers-429-guard`):**
